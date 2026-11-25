@@ -151,11 +151,11 @@ const (
 	delegatecallHighestSuccess = 228
 	// Returned for N = highestSuccess+1: the deepest calls run out of gas
 	// and revert, leaving a count a few short of highestSuccess.
-	delegatecallJustOverStop = 222
+	delegatecallJustOverStop = 221
 	// Returned for any larger N. Can differ from justOverStop because the
 	// last call of an N = highestSuccess+1 request doesn't recurse, so it
 	// needs less gas to succeed.
-	delegatecallFarOverStop = 222
+	delegatecallFarOverStop = 223
 	// Gas per frame reached on an over-limit request when last tuned.
 	delegatecallPerIterGasApprox int64 = 5_270_000
 
