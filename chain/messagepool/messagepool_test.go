@@ -1138,18 +1138,23 @@ func TestPushUntrustedNonceGap(t *testing.T) {
 
 	to := mock.Address(1001)
 
-	// Untrusted pushes may not leave a nonce gap, unlike local pushes.
-	_, err = mp.PushUntrusted(context.TODO(), makeTestMessage(w, from, to, 6, 50_000_000, minimumBaseFee.Uint64()))
+	// Untrusted pushes may not leave a nonce gap wider than MaxNonceGap.
+	_, err = mp.PushUntrusted(context.TODO(), makeTestMessage(w, from, to, 5+MaxNonceGap+1, 50_000_000, minimumBaseFee.Uint64()))
 	require.ErrorIs(t, err, ErrNonceGap)
 	_, err = mp.PushUntrusted(context.TODO(), makeTestMessage(w, from, to, 1000, 50_000_000, minimumBaseFee.Uint64()))
 	require.ErrorIs(t, err, ErrNonceGap)
+
+	// Out of order submission within MaxNonceGap still works.
+	_, err = mp.PushUntrusted(context.TODO(), makeTestMessage(w, from, to, 5+MaxNonceGap, 50_000_000, minimumBaseFee.Uint64()))
+	require.NoError(t, err)
 
 	for nonce := uint64(5); nonce < 8; nonce++ {
 		_, err = mp.PushUntrusted(context.TODO(), makeTestMessage(w, from, to, nonce, 50_000_000, minimumBaseFee.Uint64()))
 		require.NoError(t, err)
 	}
 
-	_, err = mp.Push(context.TODO(), makeTestMessage(w, from, to, 9, 50_000_000, minimumBaseFee.Uint64()), false)
+	// Trusted local pushes keep taking any nonce.
+	_, err = mp.Push(context.TODO(), makeTestMessage(w, from, to, 1000, 50_000_000, minimumBaseFee.Uint64()), false)
 	require.NoError(t, err)
 }
 

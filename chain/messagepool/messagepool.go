@@ -247,10 +247,8 @@ func (ms *msgSet) add(m *types.SignedMessage, mp *MessagePool, strict, untrusted
 	nextNonce := ms.nextNonce
 	nonceGap := false
 
-	maxNonceGap := MaxNonceGap
 	maxActorPendingMessages := MaxActorPendingMessages
 	if untrusted {
-		maxNonceGap = 0
 		maxActorPendingMessages = MaxUntrustedActorPendingMessages
 	}
 
@@ -262,7 +260,7 @@ func (ms *msgSet) add(m *types.SignedMessage, mp *MessagePool, strict, untrusted
 			nextNonce++
 		}
 
-	case strict && m.Message.Nonce > nextNonce+maxNonceGap:
+	case strict && m.Message.Nonce > nextNonce+MaxNonceGap:
 		return false, xerrors.Errorf("message nonce has too big a gap from expected nonce (Nonce: %d, nextNonce: %d): %w", m.Message.Nonce, nextNonce, ErrNonceGap)
 
 	case m.Message.Nonce > nextNonce:
@@ -1173,7 +1171,8 @@ func (mp *MessagePool) getStateBalance(ctx context.Context, addr address.Address
 // differences from Push:
 //   - strict checks are enabled
 //   - extra strict add checks are used when adding the messages to the msgSet
-//     that means: no nonce gaps, at most 100 pending messages for the actor
+//     that means: a nonce gap of at most MaxNonceGap, no replace by fee across a
+//     gap, at most 100 pending messages for the actor
 func (mp *MessagePool) PushUntrusted(ctx context.Context, m *types.SignedMessage) (cid.Cid, error) {
 	err := mp.checkMessage(ctx, m)
 	if err != nil {
