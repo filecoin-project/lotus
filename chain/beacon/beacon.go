@@ -2,6 +2,8 @@ package beacon
 
 import (
 	"context"
+	"errors"
+	"io"
 
 	logging "github.com/ipfs/go-log/v2"
 	"golang.org/x/xerrors"
@@ -21,6 +23,17 @@ type Response struct {
 }
 
 type Schedule []BeaconPoint
+
+// Close releases resources owned by the beacons in the schedule.
+func (bs Schedule) Close() error {
+	var err error
+	for _, point := range bs {
+		if closer, ok := point.Beacon.(io.Closer); ok {
+			err = errors.Join(err, closer.Close())
+		}
+	}
+	return err
+}
 
 func (bs Schedule) BeaconForEpoch(e abi.ChainEpoch) RandomBeacon {
 	for i := len(bs) - 1; i >= 0; i-- {
