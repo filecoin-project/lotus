@@ -106,6 +106,8 @@ type EthGasAPI interface {
 	EthMaxPriorityFeePerGas(ctx context.Context) (ethtypes.EthBigInt, error)
 	EthEstimateGas(ctx context.Context, p jsonrpc.RawParams) (ethtypes.EthUint64, error)
 	EthCall(ctx context.Context, tx ethtypes.EthCall, blkParam ethtypes.EthBlockNumberOrHash) (ethtypes.EthBytes, error)
+
+	EthDebugTraceCall(ctx context.Context, tx ethtypes.EthCall, blkParam ethtypes.EthBlockNumberOrHash, opts ethtypes.EthDebugTraceCallOptions) (*ethtypes.EthCallFrame, error)
 }
 
 // EthEvents ---------------------------------------------------------------------------------------
