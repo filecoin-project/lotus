@@ -29,7 +29,7 @@ type Runner struct {
 var (
 	linux_x64_5xlarge = Runner{
 		labels: []string{"runs-on", "linux", "x64", "5xlarge"},
-		runsOn: "cpu=16/ram=32/family=c6a+c7a/image=ubuntu24-full-x64/volume=128gb:gp3",
+		runsOn: "cpu=16/ram=32/family=c6a+c7a/image=ubuntu24-full-x64/volume=64gb:gp3",
 	}
 	linux_x64_4xlarge = Runner{
 		labels: []string{"runs-on", "linux", "x64", "4xlarge"},
