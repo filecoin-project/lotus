@@ -26,11 +26,6 @@ type Runner struct {
 	runsOn string
 }
 
-func (r Runner) withRunsOn(config Runner) Runner {
-	r.runsOn = config.runsOn
-	return r
-}
-
 var (
 	linux_x64_5xlarge = Runner{
 		labels: []string{"runs-on", "linux", "x64", "5xlarge"},
@@ -238,7 +233,7 @@ func getRunners(testGroupName string) []Runner {
 		"itest-get_messages_in_ts":       {linux_x64_xlarge},
 		"itest-lite_migration":           {linux_x64_xlarge},
 		"itest-lookup_robust_address":    {linux_x64_xlarge},
-		"itest-manual_onboarding":        {linux_x64_4xlarge.withRunsOn(linux_x64_2xlarge)},
+		"itest-manual_onboarding":        {linux_x64_2xlarge},
 		"itest-mempool":                  {linux_x64_xlarge},
 		"itest-mpool_msg_uuid":           {linux_x64_xlarge},
 		"itest-mpool_push_with_uuid":     {linux_x64_xlarge},
@@ -257,11 +252,11 @@ func getRunners(testGroupName string) []Runner {
 		"itest-simulation":               {linux_x64_xlarge},
 		"itest-solstice_fault_recover":   {linux_x64_2xlarge},
 		"itest-solstice_miner":           {linux_x64_2xlarge},
-		"itest-solstice_miner_fees":      {linux_x64_2xlarge.withRunsOn(linux_x64_xlarge)},
+		"itest-solstice_miner_fees":      {linux_x64_xlarge},
 		"itest-solstice_reward":          {linux_x64_2xlarge},
 		"itest-wdpost":                   {linux_x64_2xlarge},
 		"itest-wdpost_config":            {linux_x64_2xlarge},
-		"itest-worker":                   {linux_x64_4xlarge.withRunsOn(linux_x64_2xlarge)},
+		"itest-worker":                   {linux_x64_2xlarge},
 		"multicore-sdr":                  {linux_x64_xlarge},
 		"unit-cli":                       {linux_x64, linux_arm64},
 		"unit-node":                      {linux_x64_xlarge, linux_arm64_xlarge},
