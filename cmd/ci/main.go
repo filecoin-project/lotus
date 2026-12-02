@@ -27,6 +27,7 @@ type Runner struct {
 }
 
 var (
+	// The Lotus 5xlarge check label maps to m6a.4xlarge or m7a.4xlarge for 64 GiB of RAM.
 	linux_x64_5xlarge = Runner{
 		labels: []string{"runs-on", "linux", "x64", "5xlarge"},
 		runsOn: "cpu=16/ram=64/family=m6a+m7a/image=ubuntu24-full-x64/volume=64gb:gp3",
