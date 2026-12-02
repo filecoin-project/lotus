@@ -484,6 +484,11 @@ func (c *client) sendRequestToPeer(ctx context.Context, peer peer.ID, req *Reque
 
 	defer stream.Close() //nolint:errcheck
 
+	// Stream reads and writes do not observe ctx, and the read deadline allows a peer to keep a
+	// large response going for many minutes.
+	stop := context.AfterFunc(ctx, func() { _ = stream.Reset() })
+	defer stop()
+
 	// Write request.
 	_ = stream.SetWriteDeadline(time.Now().Add(WriteReqDeadline))
 	if err := cborutil.WriteCborRPC(stream, req); err != nil {

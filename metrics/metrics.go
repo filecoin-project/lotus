@@ -206,6 +206,9 @@ var (
 	RcmgrAllowMem       = stats.Int64("rcmgr/allow_mem", "Number of allowed memory reservations", stats.UnitDimensionless)
 	RcmgrBlockMem       = stats.Int64("rcmgr/block_mem", "Number of blocked memory reservations", stats.UnitDimensionless)
 
+	// hello
+	HelloRejected = stats.Int64("hello/rejected", "Number of inbound hello messages rejected by the per-peer limits", stats.UnitDimensionless)
+
 	// gateway rate limit
 	RateLimitCount = stats.Int64("ratelimit/limited", "rate limited connections", stats.UnitDimensionless)
 )
@@ -767,6 +770,11 @@ var (
 		Aggregation: view.Count(),
 		TagKeys:     []tag.Key{Network},
 	}
+	HelloRejectedView = &view.View{
+		Measure:     HelloRejected,
+		Aggregation: view.Count(),
+		TagKeys:     []tag.Key{FailureType, Network},
+	}
 	RateLimitedView = &view.View{
 		Measure:     RateLimitCount,
 		Aggregation: view.Count(),
@@ -842,6 +850,7 @@ var ChainNodeViews = append([]*view.View{
 	PubsubDropRPCView,
 	VMFlushCopyCountView,
 	VMFlushCopyDurationView,
+	HelloRejectedView,
 	SplitstoreMissView,
 	SplitstoreCompactionTimeSecondsView,
 	SplitstoreCompactionHotView,

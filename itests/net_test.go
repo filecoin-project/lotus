@@ -262,6 +262,45 @@ func TestNetBlockIPAddr(t *testing.T) {
 	require.Equal(t, connectedness, network.Connected)
 }
 
+func TestNetHelloSync(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+
+	firstNode, secondNode, miner, ens := kit.EnsembleTwoOne(t, kit.MockProofs())
+
+	// Every block is mined before the nodes connect, so only Hello can announce the head.
+	bm := kit.NewBlockMiner(t, miner)
+	for range 3 {
+		bm.MineUntilBlock(ctx, firstNode, nil)
+	}
+	head, err := firstNode.ChainHead(ctx)
+	require.NoError(t, err)
+
+	ens.Connect(firstNode, secondNode)
+	synced := secondNode.WaitTillChain(ctx, kit.HeightAtLeast(head.Height()))
+	require.Equal(t, head.Key(), synced.Key())
+
+	firstNodeID, err := firstNode.ID(ctx)
+	require.NoError(t, err)
+	secondNodeID, err := secondNode.ID(ctx)
+	require.NoError(t, err)
+
+	// Each connection triggers at least one Hello, so reconnecting this often goes over the Hello rate limit.
+	for range 3 {
+		require.NoError(t, firstNode.NetDisconnect(ctx, secondNodeID))
+		require.Eventually(t, func() bool {
+			return getConnState(ctx, t, firstNode, secondNodeID) == network.NotConnected &&
+				getConnState(ctx, t, secondNode, firstNodeID) == network.NotConnected
+		}, 5*time.Second, 10*time.Millisecond)
+
+		ens.Connect(firstNode, secondNode)
+		require.Never(t, func() bool {
+			return getConnState(ctx, t, firstNode, secondNodeID) != network.Connected ||
+				getConnState(ctx, t, secondNode, firstNodeID) != network.Connected
+		}, time.Second, 50*time.Millisecond)
+	}
+}
+
 func getConnState(ctx context.Context, t *testing.T, node *kit.TestFullNode, peer peer.ID) network.Connectedness {
 	connState, err := node.NetConnectedness(ctx, peer)
 	require.NoError(t, err)
