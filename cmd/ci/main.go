@@ -21,9 +21,14 @@ type TestGroupExecutionContext struct {
 }
 
 type Runner struct {
-	// Labels also identify the runner in GitHub check names.
+	// Labels select the runner outside the public Lotus RunsOn workflow.
 	labels []string
 	runsOn string
+}
+
+func (r Runner) withRunsOn(config Runner) Runner {
+	r.runsOn = config.runsOn
+	return r
 }
 
 var (
@@ -41,15 +46,15 @@ var (
 	}
 	linux_x64_xlarge = Runner{
 		labels: []string{"self-hosted", "linux", "x64", "xlarge"},
-		runsOn: "cpu=4/ram=8+16/family=c6a+c7a+m6a+m7a/image=ubuntu24-full-x64/volume=64gb:gp3",
+		runsOn: "cpu=4/ram=8/family=c6a+c7a/image=ubuntu24-full-x64/volume=64gb:gp3",
 	}
 	linux_arm64_2xlarge = Runner{
 		labels: []string{"self-hosted", "linux", "arm64", "2xlarge"},
-		runsOn: "cpu=8/ram=32/family=m7g+m8g/image=ubuntu24-full-arm64/volume=64gb:gp3",
+		runsOn: "cpu=8/ram=16/family=c7g+c8g/image=ubuntu24-full-arm64/volume=64gb:gp3",
 	}
 	linux_arm64_xlarge = Runner{
 		labels: []string{"self-hosted", "linux", "arm64", "xlarge"},
-		runsOn: "cpu=4/ram=16/family=m7g+m8g/image=ubuntu24-full-arm64/volume=64gb:gp3",
+		runsOn: "cpu=4/ram=8/family=c7g+c8g/image=ubuntu24-full-arm64/volume=64gb:gp3",
 	}
 	linux_x64   = Runner{labels: []string{"ubuntu-latest"}}
 	linux_arm64 = Runner{labels: []string{"ubuntu-24.04-arm"}}
@@ -233,7 +238,7 @@ func getRunners(testGroupName string) []Runner {
 		"itest-get_messages_in_ts":       {linux_x64_xlarge},
 		"itest-lite_migration":           {linux_x64_xlarge},
 		"itest-lookup_robust_address":    {linux_x64_xlarge},
-		"itest-manual_onboarding":        {linux_x64_4xlarge},
+		"itest-manual_onboarding":        {linux_x64_4xlarge.withRunsOn(linux_x64_2xlarge)},
 		"itest-mempool":                  {linux_x64_xlarge},
 		"itest-mpool_msg_uuid":           {linux_x64_xlarge},
 		"itest-mpool_push_with_uuid":     {linux_x64_xlarge},
@@ -252,11 +257,11 @@ func getRunners(testGroupName string) []Runner {
 		"itest-simulation":               {linux_x64_xlarge},
 		"itest-solstice_fault_recover":   {linux_x64_2xlarge},
 		"itest-solstice_miner":           {linux_x64_2xlarge},
-		"itest-solstice_miner_fees":      {linux_x64_2xlarge},
+		"itest-solstice_miner_fees":      {linux_x64_2xlarge.withRunsOn(linux_x64_xlarge)},
 		"itest-solstice_reward":          {linux_x64_2xlarge},
 		"itest-wdpost":                   {linux_x64_2xlarge},
 		"itest-wdpost_config":            {linux_x64_2xlarge},
-		"itest-worker":                   {linux_x64_4xlarge},
+		"itest-worker":                   {linux_x64_4xlarge.withRunsOn(linux_x64_2xlarge)},
 		"multicore-sdr":                  {linux_x64_xlarge},
 		"unit-cli":                       {linux_x64, linux_arm64},
 		"unit-node":                      {linux_x64_xlarge, linux_arm64_xlarge},

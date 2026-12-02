@@ -138,7 +138,10 @@ jobs:
           path: jobs.cache.${{ runner.os }}.${{ runner.arch }}.outputs.json
   test:
     needs: [discover, cache]
-    name: Test (${{ matrix.name }}) ${{ toJson(matrix.runner) }}
+    name: >-
+      Test (${{ matrix.name }})
+      ${{ github.repository == 'filecoin-project/lotus' && matrix.runs_on &&
+          format('[RunsOn {0}]', matrix.runner[2]) || toJson(matrix.runner) }}
     runs-on: >-
       ${{ github.repository == 'filecoin-project/lotus' && matrix.runs_on &&
           format('runs-on={0}-{1}-{2}/env=production/{3}',
