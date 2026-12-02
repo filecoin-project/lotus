@@ -4,8 +4,42 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
+
+func TestRunsOnRunnerSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		owner  string
+		group  string
+		images []string
+	}{
+		{name: "upstream storage", owner: "filecoin-project", group: "unit-storage", images: []string{"ubuntu24-full-x64", "ubuntu24-full-arm64"}},
+		{name: "upstream proofs", owner: "filecoin-project", group: "itest-niporep_manual", images: []string{"ubuntu24-full-x64"}},
+		{name: "upstream GitHub-hosted", owner: "filecoin-project", group: "unit-rest", images: []string{"", ""}},
+		{name: "fork GitHub-hosted", owner: "example-fork", group: "unit-storage", images: []string{""}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("GITHUB_REPOSITORY_OWNER", tc.owner)
+			groups := getTestGroups(tc.group)
+			if len(groups) != len(tc.images) {
+				t.Fatalf("%s: got %d jobs, want %d", tc.group, len(groups), len(tc.images))
+			}
+			for i, image := range tc.images {
+				if !slices.Contains(groups[i].Runner, "self-hosted") {
+					if image != "" || groups[i].RunsOn != "" {
+						t.Errorf("%s: unexpected GitHub-hosted job %+v, want RunsOn image %q", tc.group, groups[i], image)
+					}
+					continue
+				}
+				if image == "" || !slices.Contains(strings.Split(groups[i].RunsOn, "/"), "image="+image) {
+					t.Errorf("%s: got RunsOn job %+v, want image %q", tc.group, groups[i], image)
+				}
+			}
+		})
+	}
+}
 
 func TestFileCallsFunction(t *testing.T) {
 	dir := t.TempDir()

@@ -15,22 +15,44 @@ import (
 )
 
 type TestGroupExecutionContext struct {
-	Name   string `json:"name"`
-	Runner Runner `json:"runner"`
+	Name   string   `json:"name"`
+	Runner []string `json:"runner"`
+	RunsOn string   `json:"runs_on,omitempty"`
 }
 
-// Runner is a list because it is a list of labels associated with a single runner.
-type Runner []string
+type Runner struct {
+	// Labels also identify the runner in GitHub check names.
+	labels []string
+	runsOn string
+}
 
 var (
-	linux_x64_5xlarge   = []string{"self-hosted", "linux", "x64", "5xlarge"}
-	linux_x64_4xlarge   = []string{"self-hosted", "linux", "x64", "4xlarge"}
-	linux_x64_2xlarge   = []string{"self-hosted", "linux", "x64", "2xlarge"}
-	linux_x64_xlarge    = []string{"self-hosted", "linux", "x64", "xlarge"}
-	linux_arm64_2xlarge = []string{"self-hosted", "linux", "arm64", "2xlarge"}
-	linux_arm64_xlarge  = []string{"self-hosted", "linux", "arm64", "xlarge"}
-	linux_x64           = []string{"ubuntu-latest"}
-	linux_arm64         = []string{"ubuntu-24.04-arm"}
+	linux_x64_5xlarge = Runner{
+		labels: []string{"self-hosted", "linux", "x64", "5xlarge"},
+		runsOn: "cpu=16/ram=32/family=c6a+c7a/image=ubuntu24-full-x64/volume=128gb:gp3",
+	}
+	linux_x64_4xlarge = Runner{
+		labels: []string{"self-hosted", "linux", "x64", "4xlarge"},
+		runsOn: "cpu=16/ram=32/family=c6a+c7a/image=ubuntu24-full-x64/volume=64gb:gp3",
+	}
+	linux_x64_2xlarge = Runner{
+		labels: []string{"self-hosted", "linux", "x64", "2xlarge"},
+		runsOn: "cpu=8/ram=16/family=c6a+c7a/image=ubuntu24-full-x64/volume=64gb:gp3",
+	}
+	linux_x64_xlarge = Runner{
+		labels: []string{"self-hosted", "linux", "x64", "xlarge"},
+		runsOn: "cpu=4/ram=8+16/family=c6a+c7a+m6a+m7a/image=ubuntu24-full-x64/volume=64gb:gp3",
+	}
+	linux_arm64_2xlarge = Runner{
+		labels: []string{"self-hosted", "linux", "arm64", "2xlarge"},
+		runsOn: "cpu=8/ram=32/family=m7g+m8g/image=ubuntu24-full-arm64/volume=64gb:gp3",
+	}
+	linux_arm64_xlarge = Runner{
+		labels: []string{"self-hosted", "linux", "arm64", "xlarge"},
+		runsOn: "cpu=4/ram=16/family=m7g+m8g/image=ubuntu24-full-arm64/volume=64gb:gp3",
+	}
+	linux_x64   = Runner{labels: []string{"ubuntu-latest"}}
+	linux_arm64 = Runner{labels: []string{"ubuntu-24.04-arm"}}
 )
 
 type TestGroupMetadata struct {
@@ -176,7 +198,8 @@ func getTestGroups(testGroupName string) []TestGroupExecutionContext {
 	for _, runner := range runners {
 		groups = append(groups, TestGroupExecutionContext{
 			Name:   testGroupName,
-			Runner: runner,
+			Runner: runner.labels,
+			RunsOn: runner.runsOn,
 		})
 	}
 

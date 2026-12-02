@@ -139,7 +139,10 @@ jobs:
   test:
     needs: [discover, cache]
     name: Test (${{ matrix.name }}) ${{ toJson(matrix.runner) }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: >-
+      ${{ github.repository == 'filecoin-project/lotus' && matrix.runs_on &&
+          format('runs-on={0}-{1}-{2}/env=production/{3}',
+          github.run_id, github.run_attempt, strategy.job-index, matrix.runs_on) || matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
