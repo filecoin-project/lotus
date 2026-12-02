@@ -21,7 +21,7 @@ type TestGroupExecutionContext struct {
 }
 
 type Runner struct {
-	// Labels select the runner outside the public Lotus RunsOn workflow.
+	// Labels identify the runner in GitHub check names.
 	labels []string
 	runsOn string
 }
@@ -33,27 +33,27 @@ func (r Runner) withRunsOn(config Runner) Runner {
 
 var (
 	linux_x64_5xlarge = Runner{
-		labels: []string{"self-hosted", "linux", "x64", "5xlarge"},
+		labels: []string{"runs-on", "linux", "x64", "5xlarge"},
 		runsOn: "cpu=16/ram=32/family=c6a+c7a/image=ubuntu24-full-x64/volume=128gb:gp3",
 	}
 	linux_x64_4xlarge = Runner{
-		labels: []string{"self-hosted", "linux", "x64", "4xlarge"},
+		labels: []string{"runs-on", "linux", "x64", "4xlarge"},
 		runsOn: "cpu=16/ram=32/family=c6a+c7a/image=ubuntu24-full-x64/volume=64gb:gp3",
 	}
 	linux_x64_2xlarge = Runner{
-		labels: []string{"self-hosted", "linux", "x64", "2xlarge"},
+		labels: []string{"runs-on", "linux", "x64", "2xlarge"},
 		runsOn: "cpu=8/ram=16/family=c6a+c7a/image=ubuntu24-full-x64/volume=64gb:gp3",
 	}
 	linux_x64_xlarge = Runner{
-		labels: []string{"self-hosted", "linux", "x64", "xlarge"},
+		labels: []string{"runs-on", "linux", "x64", "xlarge"},
 		runsOn: "cpu=4/ram=8/family=c6a+c7a/image=ubuntu24-full-x64/volume=64gb:gp3",
 	}
 	linux_arm64_2xlarge = Runner{
-		labels: []string{"self-hosted", "linux", "arm64", "2xlarge"},
+		labels: []string{"runs-on", "linux", "arm64", "2xlarge"},
 		runsOn: "cpu=8/ram=16/family=c7g+c8g/image=ubuntu24-full-arm64/volume=64gb:gp3",
 	}
 	linux_arm64_xlarge = Runner{
-		labels: []string{"self-hosted", "linux", "arm64", "xlarge"},
+		labels: []string{"runs-on", "linux", "arm64", "xlarge"},
 		runsOn: "cpu=4/ram=8/family=c7g+c8g/image=ubuntu24-full-arm64/volume=64gb:gp3",
 	}
 	linux_x64   = Runner{labels: []string{"ubuntu-latest"}}

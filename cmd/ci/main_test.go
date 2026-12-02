@@ -27,7 +27,7 @@ func TestRunsOnRunnerSelection(t *testing.T) {
 				t.Fatalf("%s: got %d jobs, want %d", tc.group, len(groups), len(tc.images))
 			}
 			for i, image := range tc.images {
-				if !slices.Contains(groups[i].Runner, "self-hosted") {
+				if !slices.Contains(groups[i].Runner, "runs-on") {
 					if image != "" || groups[i].RunsOn != "" {
 						t.Errorf("%s: unexpected GitHub-hosted job %+v, want RunsOn image %q", tc.group, groups[i], image)
 					}
