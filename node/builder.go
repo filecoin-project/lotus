@@ -241,7 +241,7 @@ var LibP2P = Options(
 	Override(ConnGaterKey, lp2p.ConnGaterOption),
 
 	// Services (resource management)
-	Override(new(network.ResourceManager), lp2p.ResourceManager(200)),
+	Override(new(network.ResourceManager), lp2p.ResourceManager(200, nil)),
 	Override(ResourceManagerKey, lp2p.ResourceManagerOption),
 )
 

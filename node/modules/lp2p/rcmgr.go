@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"math/bits"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	logging "github.com/ipfs/go-log/v2"
@@ -29,7 +32,10 @@ import (
 
 var rcmgrMetricsOnce sync.Once
 
-func ResourceManager(connMgrHi uint) func(lc fx.Lifecycle, repo repo.LockedRepo, bs dtypes.BootstrapPeers) (network.ResourceManager, error) {
+// connsPerIP caps concurrent connections, inbound and outbound, per IPv4 address or IPv6 /56.
+var connsPerIP = 4
+
+func ResourceManager(connMgrHi uint, ipColocationWhitelist []string) func(lc fx.Lifecycle, repo repo.LockedRepo, bs dtypes.BootstrapPeers) (network.ResourceManager, error) {
 	return func(lc fx.Lifecycle, repo repo.LockedRepo, bs dtypes.BootstrapPeers) (network.ResourceManager, error) {
 		isFullNode := repo.RepoType().Type() == "FullNode"
 		envvar := os.Getenv("LOTUS_RCMGR")
@@ -150,6 +156,12 @@ func ResourceManager(connMgrHi uint) func(lc fx.Lifecycle, repo repo.LockedRepo,
 
 		opts = append(opts, rcmgr.WithAllowlistedMultiaddrs(bootstrapperMaddrs))
 
+		connLimitOpts, err := connLimitOptions(ipColocationWhitelist)
+		if err != nil {
+			return nil, err
+		}
+		opts = append(opts, connLimitOpts...)
+
 		mgr, err := rcmgr.NewResourceManager(limiter, opts...)
 		if err != nil {
 			return nil, fmt.Errorf("error creating resource manager: %w", err)
@@ -162,6 +174,36 @@ func ResourceManager(connMgrHi uint) func(lc fx.Lifecycle, repo repo.LockedRepo,
 
 		return mgr, nil
 	}
+}
+
+// connLimitOptions limits the connections per IP, exempting the whitelisted CIDR ranges.
+func connLimitOptions(whitelist []string) ([]rcmgr.Option, error) {
+	// WithNetworkPrefixLimit replaces the defaults, which keep loopback unlimited.
+	prefixesV4 := slices.Clone(rcmgr.DefaultNetworkPrefixLimitV4)
+	prefixesV6 := slices.Clone(rcmgr.DefaultNetworkPrefixLimitV6)
+	for _, cidr := range whitelist {
+		prefix, err := netip.ParsePrefix(cidr)
+		if err != nil {
+			return nil, fmt.Errorf("error parsing IPColocation subnet %s: %w", cidr, err)
+		}
+		limit := rcmgr.NetworkPrefixLimit{Network: prefix.Masked(), ConnCount: math.MaxInt}
+		if prefix.Addr().Is4() {
+			prefixesV4 = append(prefixesV4, limit)
+		} else {
+			prefixesV6 = append(prefixesV6, limit)
+		}
+	}
+
+	return []rcmgr.Option{
+		rcmgr.WithLimitPerSubnet(
+			[]rcmgr.ConnLimitPerSubnet{{PrefixLength: 32, ConnCount: connsPerIP}},
+			[]rcmgr.ConnLimitPerSubnet{
+				{PrefixLength: 56, ConnCount: connsPerIP},
+				{PrefixLength: 48, ConnCount: 8 * connsPerIP},
+			},
+		),
+		rcmgr.WithNetworkPrefixLimit(prefixesV4, prefixesV6),
+	}, nil
 }
 
 func logScale(val int) int {

@@ -463,7 +463,12 @@ type Pubsub struct {
 	// Note that the peering agreement should be reciprocal with direct peers
 	// symmetrically configured at both ends.
 	// Type: Array of multiaddress peerinfo strings, must include peerid (/p2p/12D3K...
-	DirectPeers           []string
+	DirectPeers []string
+	// IPColocationWhitelist lists CIDR ranges that are exempt from the gossipsub
+	// IP-colocation score penalty and from the resource manager's
+	// limit on concurrent connections per IP. The resource manager's per-IP limit
+	// on the rate of new connections still applies to them.
+	// Type: Array of CIDR strings
 	IPColocationWhitelist []string
 	RemoteTracer          string
 	// Path to file that will be used to output tracer content in JSON format.
