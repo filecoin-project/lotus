@@ -14,9 +14,9 @@ import (
 	"github.com/filecoin-project/go-state-types/big"
 	"github.com/filecoin-project/go-state-types/builtin"
 	miner19 "github.com/filecoin-project/go-state-types/builtin/v19/miner"
-	power19 "github.com/filecoin-project/go-state-types/builtin/v19/power"
 	reward19 "github.com/filecoin-project/go-state-types/builtin/v19/reward"
 	smoothing19 "github.com/filecoin-project/go-state-types/builtin/v19/util/smoothing"
+	power20 "github.com/filecoin-project/go-state-types/builtin/v20/power"
 	reward20 "github.com/filecoin-project/go-state-types/builtin/v20/reward"
 	minertypes "github.com/filecoin-project/go-state-types/builtin/v8/miner"
 	"github.com/filecoin-project/go-state-types/crypto"
@@ -34,7 +34,7 @@ import (
 	"github.com/filecoin-project/lotus/itests/kit"
 )
 
-func TestNV30WindowPostDisputePenaltyWeight(t *testing.T) {
+func TestWindowPostDisputePenaltyScaling(t *testing.T) {
 	kit.QuietMiningLogs()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
@@ -68,11 +68,10 @@ func TestNV30WindowPostDisputePenaltyWeight(t *testing.T) {
 	}
 	params, err := actors.SerializeParams(&minertypes.DisputeWindowedPoStParams{Deadline: location.Deadline, PoStIndex: 0})
 	require.NoError(t, err)
-	const fullWeight uint64 = 1_000_000_000_000_000_000
 	for _, tc := range []struct {
 		name   string
 		weight uint64
-	}{{"full", fullWeight}, {"half", fullWeight / 2}, {"zero", 0}} {
+	}{{"full", reward19.Denom}, {"half", reward19.Denom / 2}, {"zero", 0}} {
 		t.Run(tc.name, func(t *testing.T) {
 			weights, encodeErr := actors.SerializeParams(&reward19.SetWeightRecordsParams{Updates: []reward19.WeightRecordUpdate{{
 				ID: 1, Weight: reward19.WeightRecord{VStart: tc.weight, Floor: tc.weight, Cap: tc.weight},
@@ -95,7 +94,7 @@ func TestNV30WindowPostDisputePenaltyWeight(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, exitcode.Ok, result.MsgRct.ExitCode, result.Error)
 			var reward reward20.ThisEpochRewardReturn
-			var power power19.CurrentTotalPowerReturn
+			var power power20.CurrentTotalPowerReturn
 			var haveReward, havePower bool
 			burned, rewarded := big.Zero(), big.Zero()
 			for _, call := range result.ExecutionTrace.Subcalls {
@@ -117,10 +116,10 @@ func TestNV30WindowPostDisputePenaltyWeight(t *testing.T) {
 			require.Equal(t, tc.weight, reward.ThisEpochImplicitStreamWeight)
 			qaPower := big.NewInt(10 * 2 << 10)
 			projected := miner19.ExpectedRewardForPower(
-				smoothing19.FilterEstimate(reward.ThisEpochRewardSmoothed), power.QualityAdjPowerSmoothed,
+				smoothing19.FilterEstimate(reward.ThisEpochRewardSmoothed), smoothing19.FilterEstimate(power.QualityAdjPowerSmoothed),
 				qaPower, miner19.ContinuedFaultProjectionPeriod+2*abi.ChainEpoch(builtin.EpochsInDay))
 			require.True(t, projected.GreaterThan(big.Zero()))
-			scaled := big.Div(big.Mul(projected, big.NewIntUnsigned(tc.weight)), big.NewIntUnsigned(fullWeight))
+			scaled := big.Div(big.Mul(projected, big.NewIntUnsigned(tc.weight)), big.NewIntUnsigned(reward19.Denom))
 			require.Equal(t, big.Add(types.FromFil(20), scaled), burned)
 			require.Equal(t, types.FromFil(4), rewarded)
 		})

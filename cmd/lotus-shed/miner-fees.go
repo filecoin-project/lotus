@@ -554,7 +554,7 @@ var minerFeesInspect = &cli.Command{
 					return big.Zero(), err
 				}
 
-				return minertypes.PledgePenaltyForContinuedFaultWithWeight(
+				return minertypes.PledgePenaltyForContinuedFault(
 					nv,
 					builtin.FilterEstimate{
 						PositionEstimate: cronParams.RewardSmoothed.PositionEstimate,
@@ -960,5 +960,5 @@ func decodeMinerCronParams(trace types.ExecutionTrace) (*minerCronParams, error)
 	if err := params.UnmarshalCBOR(bytes.NewReader(trace.Msg.Params)); err != nil {
 		return nil, err
 	}
-	return &minerCronParams{DeferredCronEventParams: params, ImplicitStreamWeight: 1_000_000_000_000_000_000}, nil
+	return &minerCronParams{DeferredCronEventParams: params, ImplicitStreamWeight: reward.Denom}, nil
 }

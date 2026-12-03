@@ -14,6 +14,7 @@ import (
 	"github.com/filecoin-project/go-state-types/manifest"
 
 	"github.com/filecoin-project/lotus/chain/actors"
+	"github.com/filecoin-project/lotus/chain/actors/builtin/reward"
 	"github.com/filecoin-project/lotus/chain/types"
 )
 
@@ -31,11 +32,11 @@ func TestDecodeMinerCronParams(t *testing.T) {
 		version actorstypes.Version
 		weight  uint64
 	}{
-		{"v16", actorstypes.Version16, 1_000_000_000_000_000_000},
-		{"v19", actorstypes.Version19, 1_000_000_000_000_000_000},
+		{"v16", actorstypes.Version16, reward.Denom},
+		{"v19", actorstypes.Version19, reward.Denom},
 		{"v20 zero", actorstypes.Version20, 0},
-		{"v20 partial", actorstypes.Version20, 650_000_000_000_000_000},
-		{"v20 full", actorstypes.Version20, 1_000_000_000_000_000_000},
+		{"v20 partial", actorstypes.Version20, reward.Denom / 100 * 65},
+		{"v20 full", actorstypes.Version20, reward.Denom},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			payload := bytes.NewBuffer(bytes.Clone(legacy.Bytes()))
