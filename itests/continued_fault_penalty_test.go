@@ -27,7 +27,7 @@ import (
 	"github.com/filecoin-project/lotus/lib/must"
 )
 
-func TestNV30ContinuedFaultPenaltyWeight(t *testing.T) {
+func TestContinuedFaultPenaltyScaling(t *testing.T) {
 	kit.QuietMiningLogs()
 	initialReserved := buildconstants.InitialFilReserved
 	teepReserved := buildconstants.UpgradeTeepInitialFilReserved
@@ -38,15 +38,12 @@ func TestNV30ContinuedFaultPenaltyWeight(t *testing.T) {
 		buildconstants.InitialFilReserved = initialReserved
 		buildconstants.UpgradeTeepInitialFilReserved = teepReserved
 	})
-	const (
-		sectorSize        = abi.SectorSize(2 << 10)
-		fullWeight uint64 = 1_000_000_000_000_000_000
-	)
+	const sectorSize = abi.SectorSize(2 << 10)
 
 	for _, tc := range []struct {
 		name   string
 		weight uint64
-	}{{"full", fullWeight}, {"half", fullWeight / 2}, {"zero", 0}} {
+	}{{"full", reward19.Denom}, {"half", reward19.Denom / 2}, {"zero", 0}} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 			defer cancel()
@@ -126,7 +123,7 @@ func TestNV30ContinuedFaultPenaltyWeight(t *testing.T) {
 			power := smoothing19.FilterEstimate(cronParams.QualityAdjPowerSmoothed)
 			unscaled := stminer.PledgePenaltyForContinuedFault(reward, power, qaPower)
 			require.True(t, unscaled.GreaterThan(big.Zero()))
-			faultFee := big.Div(big.Mul(unscaled, big.NewIntUnsigned(tc.weight)), big.NewIntUnsigned(fullWeight))
+			faultFee := big.Div(big.Mul(unscaled, big.NewIntUnsigned(tc.weight)), big.NewIntUnsigned(reward19.Denom))
 			dayReward := stminer.ExpectedRewardForPower(reward, power, qaPower, builtin.EpochsInDay)
 			dailyFee := big.Min(sector.DailyFee, big.Div(dayReward, big.NewInt(stminer.DailyFeeBlockRewardCapDenom)))
 			require.True(t, dailyFee.GreaterThan(big.Zero()))

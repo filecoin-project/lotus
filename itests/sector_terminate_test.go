@@ -143,7 +143,7 @@ func TestTerminate(t *testing.T) {
 						}
 					}
 				}
-				faultFee, err = minertypes.PledgePenaltyForContinuedFaultWithWeight(
+				faultFee, err = minertypes.PledgePenaltyForContinuedFault(
 					nv,
 					builtin.FilterEstimate{
 						PositionEstimate: epochRewardSmooth.PositionEstimate,
@@ -354,43 +354,7 @@ loop:
 	}
 }
 
-func TestContinuedFaultPenaltyWeight(t *testing.T) {
-	// One attoFIL per epoch for one unit of network power projects to 10,108
-	// attoFIL over the 3.51-day fault window. Fractional weights round down.
-	estimate := builtin.FilterEstimate{
-		PositionEstimate: big.Lsh(big.NewInt(1), 128),
-		VelocityEstimate: big.Zero(),
-	}
-	for _, tc := range []struct {
-		name   string
-		weight uint64
-		want   int64
-	}{
-		{"full", 1_000_000_000_000_000_000, 10108},
-		{"95 percent", 950_000_000_000_000_000, 9602},
-		{"65 percent", 650_000_000_000_000_000, 6570},
-		{"half", 500_000_000_000_000_000, 5054},
-		{"zero", 0, 0},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			fee, err := minertypes.PledgePenaltyForContinuedFaultWithWeight(network.Version30, estimate, estimate, big.NewInt(1), tc.weight)
-			require.NoError(t, err)
-			require.Equal(t, big.NewInt(tc.want), fee)
-
-			fee, err = minertypes.PledgePenaltyForContinuedFaultWithWeight(network.Version29, estimate, estimate, big.NewInt(1), tc.weight)
-			require.NoError(t, err)
-			require.Equal(t, big.NewInt(10108), fee)
-		})
-	}
-
-	fee, err := minertypes.PledgePenaltyForContinuedFault(network.Version29, estimate, estimate, big.NewInt(1))
-	require.NoError(t, err)
-	require.Equal(t, big.NewInt(10108), fee)
-	_, err = minertypes.PledgePenaltyForContinuedFault(network.Version30, estimate, estimate, big.NewInt(1))
-	require.ErrorContains(t, err, "implicit stream weight required")
-}
-
-func TestNV30PenaltyScaling(t *testing.T) {
+func TestTerminationPenaltyScalingAcrossUpgrade(t *testing.T) {
 	kit.QuietMiningLogs()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
