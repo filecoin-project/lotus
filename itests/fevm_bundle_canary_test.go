@@ -94,6 +94,7 @@
 //	                    |                |                |   Triggered PR #13585 (2026-04):
 //	                    |                |                |   actor-call pass 255 -> 254
 //	v18 -> v19 (nv29)   |         -4,602 |       -460,256 | wasm_exec only
+//	v19 -> v20 (nv30)   |        -33,313 |     -3,331,348 | wasm_exec only; LLVM address-offset folding in Rust 1.99.1
 //
 // When retuning, regenerate this table by running:
 //
@@ -145,19 +146,19 @@ const (
 
 	// TestFEVMRecursiveDelegatecallCanary: max delegatecall depth. The
 	// contract recurses N times and returns how many calls succeeded.
-	// Last tuned: 2026-11-27 against actors v19.0.1.
+	// Last tuned against the v20 FIP-0124 bundle (local/fip0124-89c7fbd930ca).
 	//
 	// Largest N that completes; the contract returns N.
 	delegatecallHighestSuccess = 228
 	// Returned for N = highestSuccess+1: the deepest calls run out of gas
 	// and revert, leaving a count a few short of highestSuccess.
-	delegatecallJustOverStop = 222
+	delegatecallJustOverStop = 221
 	// Returned for any larger N. Can differ from justOverStop because the
 	// last call of an N = highestSuccess+1 request doesn't recurse, so it
 	// needs less gas to succeed.
-	delegatecallFarOverStop = 222
+	delegatecallFarOverStop = 223
 	// Gas per frame reached on an over-limit request when last tuned.
-	delegatecallPerIterGasApprox int64 = 5_270_000
+	delegatecallPerIterGasApprox int64 = 5_200_000
 
 	// Sub-boundary count used by the bundle-compare diagnostic. Must pass
 	// comfortably under both the current and the previous actors bundle.
