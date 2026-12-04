@@ -10,6 +10,8 @@ import (
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
+	"go.opencensus.io/stats"
+	"go.opencensus.io/tag"
 	"golang.org/x/xerrors"
 
 	cborutil "github.com/filecoin-project/go-cbor-util"
@@ -22,6 +24,7 @@ import (
 	"github.com/filecoin-project/lotus/chain/store"
 	"github.com/filecoin-project/lotus/chain/types"
 	"github.com/filecoin-project/lotus/lib/peermgr"
+	"github.com/filecoin-project/lotus/metrics"
 )
 
 // TODO(TEST): missing test coverage.
@@ -31,6 +34,7 @@ const ProtocolID = "/fil/hello/1.0.0"
 var log = logging.Logger("hello")
 var streamDeadline = 10 * time.Second
 var streamOpenTimeout = 1 * time.Minute
+var fetchTimeout = 30 * time.Second
 
 type HelloMessage struct {
 	HeaviestTipSet       []cid.Cid
@@ -53,6 +57,8 @@ type Service struct {
 	syncer *chain.Syncer
 	cons   consensus.Consensus
 	pmgr   *peermgr.PeerMgr
+
+	limiter *peerLimiter
 }
 
 func NewHelloService(h host.Host, cs *store.ChainStore, syncer *chain.Syncer, cons consensus.Consensus, pmgr peermgr.MaybePeerMgr) *Service {
@@ -67,10 +73,20 @@ func NewHelloService(h host.Host, cs *store.ChainStore, syncer *chain.Syncer, co
 		syncer: syncer,
 		cons:   cons,
 		pmgr:   pmgr.Mgr,
+
+		limiter: newPeerLimiter(),
 	}
 }
 
 func (hs *Service) HandleStream(s network.Stream) {
+	p := s.Conn().RemotePeer()
+	if fetching, ok := hs.limiter.acquire(p); !ok {
+		reportRejected(p, rejectInflight, fetching)
+		_ = s.ResetWithError(network.StreamRateLimited)
+		return
+	}
+	defer hs.limiter.release(p)
+
 	var hmsg HelloMessage
 	_ = s.SetReadDeadline(time.Now().Add(streamDeadline))
 	if err := cborutil.ReadCborRPC(s, &hmsg); err != nil {
@@ -122,14 +138,27 @@ func (hs *Service) HandleStream(s network.Stream) {
 		build.Clock.Sleep(time.Millisecond * 300)
 	}
 
+	tsk := types.NewTipSetKey(hmsg.HeaviestTipSet...)
+	fetch := hs.limiter.startFetch(p, tsk)
+
+	// Every registration emits an event. Over the rate, only a peer that is not registered, such as
+	// one that reconnected, gets to emit it.
 	if hs.pmgr != nil {
-		hs.pmgr.AddFilecoinPeer(s.Conn().RemotePeer())
+		if _, registered := hs.pmgr.GetPeerLatency(p); fetch || !registered {
+			hs.pmgr.AddFilecoinPeer(p)
+		}
+	}
+
+	if !fetch {
+		reportRejected(p, rejectRate, tsk)
+		return
 	}
 
 	// We're trying to fetch the tipset from the peer that just said hello to us. No point in
 	// triggering any dials.
-	ctx := network.WithNoDial(context.Background(), "fetching filecoin hello tipset")
-	ts, err := hs.syncer.FetchTipSet(ctx, s.Conn().RemotePeer(), types.NewTipSetKey(hmsg.HeaviestTipSet...))
+	ctx, cancel := context.WithTimeout(network.WithNoDial(context.Background(), "fetching filecoin hello tipset"), fetchTimeout)
+	defer cancel()
+	ts, err := hs.syncer.FetchTipSet(ctx, p, tsk)
 	if err != nil {
 		log.Debugf("failed to fetch tipset from peer during hello: %+v", err)
 		return
@@ -142,6 +171,17 @@ func (hs *Service) HandleStream(s network.Stream) {
 		log.Debugf("Got new tipset through Hello: %s from %s", ts.Cids(), s.Conn().RemotePeer())
 		hs.syncer.InformNewHead(s.Conn().RemotePeer(), ts)
 	}
+}
+
+// reportRejected reports a Hello dropped by the limiter. For rejectInflight, tsk is the tipset that
+// the peer's ongoing Hello asks for; for rejectRate, the one that is not fetched.
+func reportRejected(p peer.ID, reason string, tsk types.TipSetKey) {
+	// TODO: a rejected Hello is a misbehaviour signal that a node-level peer score could use.
+	log.Debugw("rejecting hello", "peer", p, "reason", reason, "tipset", tsk)
+
+	ctx := metrics.AddNetworkTag(context.Background())
+	ctx, _ = tag.New(ctx, tag.Upsert(metrics.FailureType, reason))
+	stats.Record(ctx, metrics.HelloRejected.M(1))
 }
 
 func (hs *Service) SayHello(ctx context.Context, pid peer.ID) error {
