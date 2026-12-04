@@ -146,7 +146,6 @@ const (
 
 	// TestFEVMRecursiveDelegatecallCanary: max delegatecall depth. The
 	// contract recurses N times and returns how many calls succeeded.
-	// Last tuned against the v20 FIP-0124 bundle (local/fip0124-89c7fbd930ca).
 	//
 	// Largest N that completes; the contract returns N.
 	delegatecallHighestSuccess = 228
