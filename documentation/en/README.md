@@ -2,6 +2,8 @@
 
 This folder contains some Lotus documentation mostly intended for Lotus developers.
 
+[Recover funds from an existing payment channel](payment-channel-recovery.md)
+
 User documentation (including documentation for miners) has been moved to https://lotus.filecoin.io:
 
 - https://lotus.filecoin.io/lotus/get-started/what-is-lotus/

@@ -85,6 +85,7 @@ func main() {
 		migrationsCmd,
 		diffCmd,
 		msigCmd,
+		paychCmd,
 		invariantsCmd,
 		gasTraceCmd,
 		replayOfflineCmd,
