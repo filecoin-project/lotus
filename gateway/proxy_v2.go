@@ -493,6 +493,16 @@ func (pv2 *reverseProxyV2) EthCall(ctx context.Context, tx ethtypes.EthCall, blk
 	return pv2.server.EthCall(ctx, tx, blkParam)
 }
 
+func (pv2 *reverseProxyV2) EthDebugTraceCall(ctx context.Context, tx ethtypes.EthCall, blkParam ethtypes.EthBlockNumberOrHash, opts ethtypes.EthDebugTraceCallOptions) (*ethtypes.EthCallFrame, error) {
+	if err := pv2.gateway.limit(ctx, stateRateLimitTokens); err != nil {
+		return nil, err
+	}
+	if err := pv2.gateway.checkEthBlockParam(ctx, blkParam, 0); err != nil {
+		return nil, err
+	}
+	return pv2.server.EthDebugTraceCall(ctx, tx, blkParam, opts)
+}
+
 func (pv2 *reverseProxyV2) EthGetLogs(ctx context.Context, filter *ethtypes.EthFilterSpec) (*ethtypes.EthFilterResult, error) {
 	if err := pv2.gateway.limit(ctx, stateRateLimitTokens); err != nil {
 		return nil, err
