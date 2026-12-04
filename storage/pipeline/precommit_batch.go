@@ -337,19 +337,14 @@ func (b *PreCommitBatcher) AddPreCommit(ctx context.Context, s SectorInfo, depos
 			s.SectorNumber, len(in.DealIDs))
 	}
 
-	dealStartCutoff := getDealStartCutoff(s)
-	if dealStartCutoff <= ts.Height() {
-		return sealiface.PreCommitBatchRes{}, xerrors.Errorf("cutoff has already passed (cutoff %d <= curEpoch %d)", dealStartCutoff, ts.Height())
+	cutoffEpoch := getDealStartCutoff(s)
+	if cutoffEpoch <= ts.Height() {
+		return sealiface.PreCommitBatchRes{}, xerrors.Errorf("cutoff has already passed (cutoff %d <= curEpoch %d)", cutoffEpoch, ts.Height())
 	}
 
-	// Allocation cutoff is a soft deadline, so don't fail if we've passed it.
-	allocationCutoff := b.getAllocationCutoff(s)
-
-	var cutoffEpoch abi.ChainEpoch
-	if dealStartCutoff < allocationCutoff {
-		cutoffEpoch = dealStartCutoff
-	} else {
-		cutoffEpoch = allocationCutoff
+	// Allocation expiry is a soft deadline for verified pieces before FIP-0118.
+	if nv < network.Version29 {
+		cutoffEpoch = min(cutoffEpoch, b.getAllocationCutoff(s))
 	}
 
 	sn := s.SectorNumber
