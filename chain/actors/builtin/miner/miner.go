@@ -452,11 +452,14 @@ func AllCodes() []cid.Cid {
 	}
 }
 
+// PledgePenaltyForContinuedFault calculates the fault fee for the given network version.
+// From network version 30 it scales the fee by the implicit stream weight, expressed over 10^18.
 func PledgePenaltyForContinuedFault(
 	nwVer network.Version,
 	rewardEstimate builtin.FilterEstimate,
 	networkQaPowerEstimate builtin.FilterEstimate,
 	qaSectorPower abi.StoragePower,
+	implicitStreamWeight uint64,
 ) (abi.TokenAmount, error) {
 	v, err := actorstypes.VersionForNetwork(nwVer)
 	if err != nil {
@@ -525,6 +528,7 @@ func PledgePenaltyForContinuedFault(
 				VelocityEstimate: networkQaPowerEstimate.VelocityEstimate,
 			},
 			qaSectorPower,
+			implicitStreamWeight,
 		), nil
 	default:
 		return big.Zero(), xerrors.Errorf("unsupported network version: %d", nwVer)
