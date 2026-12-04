@@ -220,7 +220,7 @@ func ConfigFullNode(c interface{}) Option {
 			cfg.Libp2p.ConnMgrHigh,
 			time.Duration(cfg.Libp2p.ConnMgrGrace),
 			cfg.Libp2p.ProtectedPeers)),
-		Override(new(network.ResourceManager), lp2p.ResourceManager(cfg.Libp2p.ConnMgrHigh)),
+		Override(new(network.ResourceManager), lp2p.ResourceManager(cfg.Libp2p.ConnMgrHigh, cfg.Pubsub.IPColocationWhitelist)),
 		Override(new(*pubsub.PubSub), lp2p.GossipSub),
 		Override(new(*config.Pubsub), &cfg.Pubsub),
 

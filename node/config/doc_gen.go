@@ -828,7 +828,11 @@ Type: Array of multiaddress peerinfo strings, must include peerid (/p2p/12D3K...
 			Name: "IPColocationWhitelist",
 			Type: "[]string",
 
-			Comment: ``,
+			Comment: `IPColocationWhitelist lists CIDR ranges that are exempt from the gossipsub
+IP-colocation score penalty and from the resource manager's
+limit on concurrent connections per IP. The resource manager's per-IP limit
+on the rate of new connections still applies to them.
+Type: Array of CIDR strings`,
 		},
 		{
 			Name: "RemoteTracer",
