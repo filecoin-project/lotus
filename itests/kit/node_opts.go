@@ -48,6 +48,7 @@ type nodeOpts struct {
 	extraNodeOpts []node.Option
 	cfgOpts       []CfgOption
 	fsrepo        bool
+	fullNodeRepo  repo.Repo
 
 	subsystems             MinerSubsystem
 	mainMiner              *TestMiner
@@ -319,6 +320,14 @@ func WithWorkerStorage(transform func(paths.Store) paths.Store) NodeOpt {
 func FsRepo() NodeOpt {
 	return func(opts *nodeOpts) error {
 		opts.fsrepo = true
+		return nil
+	}
+}
+
+// WithFullNodeRepo supplies an initialized repo for a full node.
+func WithFullNodeRepo(r repo.Repo) NodeOpt {
+	return func(opts *nodeOpts) error {
+		opts.fullNodeRepo = r
 		return nil
 	}
 }

@@ -16,9 +16,8 @@ func (sm *StateManager) TipSetState(ctx context.Context, ts *types.TipSet) (st c
 	return sm.tipSetState(ctx, ts, false)
 }
 
-// RecomputeTipSetState recomputes the tipset state without trying to lookup a pre-computed result
-// in the chainstore.
-// Useful if we know that our local chain-state isn't complete (e.g., we've discarded the events).
+// RecomputeTipSetState executes the tipset even when its state and receipt roots are available.
+// Replay can restore data linked by those roots, such as missing events.
 func (sm *StateManager) RecomputeTipSetState(ctx context.Context, ts *types.TipSet) (st cid.Cid, rec cid.Cid, err error) {
 	return sm.tipSetState(ctx, ts, true)
 }
@@ -32,8 +31,7 @@ func (sm *StateManager) tipSetState(ctx context.Context, ts *types.TipSet, recom
 
 	ck := cidsToKey(ts.Cids())
 	sm.stlk.Lock()
-	cw, cwok := sm.compWait[ck]
-	if cwok {
+	for cw := sm.compWait[ck]; cw != nil; cw = sm.compWait[ck] {
 		sm.stlk.Unlock()
 		span.AddAttributes(trace.BoolAttribute("waited", true))
 		select {
@@ -43,8 +41,7 @@ func (sm *StateManager) tipSetState(ctx context.Context, ts *types.TipSet, recom
 			return cid.Undef, cid.Undef, ctx.Err()
 		}
 	}
-	cached, ok := sm.stCache[ck]
-	if ok {
+	if cached, ok := sm.stCache[ck]; ok && !recompute {
 		sm.stlk.Unlock()
 		span.AddAttributes(trace.BoolAttribute("cache", true))
 		return cached[0], cached[1], nil

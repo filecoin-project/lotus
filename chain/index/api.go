@@ -144,7 +144,7 @@ func (si *SqliteIndexer) ChainValidateIndex(ctx context.Context, epoch abi.Chain
 		if indexedData == nil {
 			return nil, xerrors.Errorf("nil indexed data for tipset at height %d", expectedTs.Height())
 		}
-		if err = si.verifyIndexedData(ctx, expectedTs, indexedData); err != nil {
+		if err = si.verifyIndexedData(ctx, expectedTs, indexedData, backfill); err != nil {
 			return nil, err
 		}
 		return indexedData, nil
@@ -257,7 +257,7 @@ func (si *SqliteIndexer) getIndexedTipSetData(ctx context.Context, ts *types.Tip
 //   - This is not a comprehensive verification because we only compare counts, assuming that a match
 //     means that the entries are correct. A future iteration may compare message and event details to
 //     confirm that they are what is expected.
-func (si *SqliteIndexer) verifyIndexedData(ctx context.Context, ts *types.TipSet, indexedData *indexedTipSetData) (err error) {
+func (si *SqliteIndexer) verifyIndexedData(ctx context.Context, ts *types.TipSet, indexedData *indexedTipSetData, allowReplay bool) (err error) {
 	tsKeyCid, err := ts.Key().Cid()
 	if err != nil {
 		return xerrors.Errorf("failed to get tipset key cid at height %d: %w", ts.Height(), err)
@@ -279,7 +279,7 @@ func (si *SqliteIndexer) verifyIndexedData(ctx context.Context, ts *types.TipSet
 		return xerrors.Errorf("index corruption: reverted events found for an executed tipset %s at height %d", tsKeyCid, ts.Height())
 	}
 
-	executedMsgs, err := si.executedMessagesLoaderFunc(ctx, si.cs, ts, executionTs)
+	executedMsgs, err := si.executedMessagesLoaderFunc(ctx, si.cs, ts, executionTs, allowReplay)
 	if err != nil {
 		return xerrors.Errorf("failed to load executed messages for height %d: %w", ts.Height(), err)
 	}
@@ -343,13 +343,14 @@ func (si *SqliteIndexer) backfillMissingTipset(ctx context.Context, ts *types.Ti
 		return nil, xerrors.Errorf("failed to get next tipset at height %d: %w", ts.Height(), err)
 	}
 
-	backfillFunc := func() error {
-		return withTx(ctx, si.db, func(tx *sql.Tx) error {
-			return si.indexTipsetWithParentEvents(ctx, tx, ts, executionTs)
-		})
-	}
+	err = withTx(ctx, si.db, func(tx *sql.Tx) error {
+		if err := si.indexTipset(ctx, tx, ts); err != nil {
+			return err
+		}
+		return si.indexEvents(ctx, tx, ts, executionTs)
+	})
 
-	if err := backfillFunc(); err != nil {
+	if err != nil {
 		if ipld.IsNotFound(err) {
 			return nil, xerrors.Errorf("failed to backfill tipset at epoch %d: chain store does not contain data: %w", ts.Height(), err)
 		}
