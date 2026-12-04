@@ -31,7 +31,7 @@ const (
 	EF3NotReady
 	EActorNotFound
 	ENullRound
-	EPaymentChannelDisabled
+	_ // Reserved for the payment channel manager disabled error.
 )
 
 // EInvalidParams is the JSON-RPC "invalid params" code, used for ErrInvalidParams.
@@ -72,8 +72,6 @@ var (
 	// ErrF3NotReady signals that the F3 instance isn't ready for participation yet. The caller
 	// should back off and try again later.
 	ErrF3NotReady = &errF3NotReady{}
-	// ErrPaymentChannelDisabled signals that payment channel operations are disabled.
-	ErrPaymentChannelDisabled = &errPaymentChannelDisabled{}
 
 	_ error                 = (*ErrOutOfGas)(nil)
 	_ error                 = (*ErrActorNotFound)(nil)
@@ -86,7 +84,6 @@ var (
 	_ jsonrpc.RPCErrorCodec = (*ErrExecutionReverted)(nil)
 	_ error                 = (*ErrNullRound)(nil)
 	_ jsonrpc.RPCErrorCodec = (*ErrNullRound)(nil)
-	_ error                 = (*errPaymentChannelDisabled)(nil)
 	_ error                 = (*ErrInvalidParams)(nil)
 	_ jsonrpc.RPCErrorCodec = (*ErrInvalidParams)(nil)
 	_ error                 = (*ErrBlockRangeExceeded)(nil)
@@ -111,7 +108,6 @@ func init() {
 	RPCErrors.Register(EF3NotReady, new(*errF3NotReady))
 	RPCErrors.Register(EExecutionReverted, new(*ErrExecutionReverted))
 	RPCErrors.Register(ENullRound, new(*ErrNullRound))
-	RPCErrors.Register(EPaymentChannelDisabled, new(*errPaymentChannelDisabled))
 	RPCErrors.Register(EInvalidParams, new(*ErrInvalidParams))
 	RPCErrors.Register(ELimitExceeded, new(*ErrBlockRangeExceeded))
 	RPCErrors.Register(ETransactionRejected, new(*ErrTransactionRejected))
@@ -477,12 +473,6 @@ func (e *ErrResourceUnavailable) ToJSONRPCError() (jsonrpc.JSONRPCError, error) 
 func (e *ErrResourceUnavailable) Is(target error) bool {
 	t, ok := target.(*ErrResourceUnavailable)
 	return ok && (t.Reason == "" || t.Reason == e.Reason)
-}
-
-type errPaymentChannelDisabled struct{}
-
-func (errPaymentChannelDisabled) Error() string {
-	return "payment channels disabled (EnablePaymentChannelManager=false)"
 }
 
 // ErrInvalidInput signals that an eth call was rejected before it ran because of how it was

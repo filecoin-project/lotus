@@ -102,7 +102,6 @@ const (
 
 	HandleIncomingBlocksKey
 	HandleIncomingMessagesKey
-	HandlePaymentChannelManagerKey
 
 	// Deprecated: RelayIndexerMessagesKey is no longer used, since IPNI has
 	// deprecated the use of GossipSub for propagating advertisements. Use IPNI Sync
@@ -125,7 +124,6 @@ const (
 	// daemon
 	ExtractApiKey
 	HeadMetricsKey
-	SettlePaymentChannelsKey
 	RunPeerTaggerKey
 	SetupFallbackBlockstoresKey
 

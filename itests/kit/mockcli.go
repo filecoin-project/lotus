@@ -67,7 +67,6 @@ func (c *MockCLIClient) RunCmd(input ...string) string {
 }
 
 // Given an input, find the corresponding command or sub-command.
-// eg "paych add-funds"
 func (c *MockCLIClient) cmdByNameSub(input []string) (*lcli.Command, []string) {
 	name := input[0]
 	for _, cmd := range c.cmds {

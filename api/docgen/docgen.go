@@ -180,7 +180,6 @@ func init() {
 	addExample(dtypes.NetworkName("lotus"))
 	addExample(api.SyncStateStage(1))
 	addExample(api.FullAPIVersion1)
-	addExample(api.PCHInbound)
 	addExample(time.Minute)
 	addExample(gpbft.INITIAL_PHASE)
 

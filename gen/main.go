@@ -16,7 +16,6 @@ import (
 	"github.com/filecoin-project/lotus/cmd/lotus-shed/shedgen"
 	"github.com/filecoin-project/lotus/conformance/chaos"
 	"github.com/filecoin-project/lotus/node/hello"
-	"github.com/filecoin-project/lotus/paychmgr"
 	sealing "github.com/filecoin-project/lotus/storage/pipeline"
 	"github.com/filecoin-project/lotus/storage/pipeline/piece"
 	sectorstorage "github.com/filecoin-project/lotus/storage/sealer"
@@ -35,7 +34,6 @@ func main() {
 	lets.Go(generateConformanceChaos)
 	lets.Go(generateLotusShed)
 	lets.Go(generateNodeHello)
-	lets.Go(generatePaychmgr)
 	lets.Go(generateStoragePipeline)
 	lets.Go(generateStoragePipelinePiece)
 	lets.Go(generateStorageSealer)
@@ -59,6 +57,8 @@ func generateLotusShed() error {
 	return gen.WriteMapEncodersToFile("./cmd/lotus-shed/shedgen/cbor_gen.go", "shedgen",
 		shedgen.CarbNode{},
 		shedgen.DatastoreEntry{},
+		shedgen.PaychChannelInfo{},
+		shedgen.PaychVoucherInfo{},
 	)
 }
 
@@ -130,7 +130,6 @@ func generateNodeHello() error {
 
 func generateApiMaps() error {
 	return gen.WriteMapEncodersToFile("./api/cbor_gen.go", "api",
-		api.PaymentInfo{},
 		api.SealedRef{},
 		api.SealedRefs{},
 		api.SealTicket{},
@@ -142,14 +141,6 @@ func generateApiMaps() error {
 func generateApiTuples() error {
 	return gen.WriteTupleEncodersToFile("./api/cbor_tuples_gen.go", "api",
 		api.F3ParticipationLease{},
-	)
-}
-
-func generatePaychmgr() error {
-	return gen.WriteMapEncodersToFile("./paychmgr/cbor_gen.go", "paychmgr",
-		paychmgr.VoucherInfo{},
-		paychmgr.ChannelInfo{},
-		paychmgr.MsgInfo{},
 	)
 }
 
