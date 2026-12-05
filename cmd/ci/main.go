@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -15,22 +16,36 @@ import (
 )
 
 type TestGroupExecutionContext struct {
-	Name   string `json:"name"`
-	Runner Runner `json:"runner"`
+	Name   string   `json:"name"`
+	Runner []string `json:"runner"`
+	RunsOn string   `json:"runs_on,omitempty"`
 }
 
-// Runner is a list because it is a list of labels associated with a single runner.
-type Runner []string
+type Runner struct {
+	// labels appear in check names and select GitHub-hosted runners.
+	// RunsOn jobs are scheduled using runsOn.
+	labels []string
+	runsOn string
+}
+
+func runsOnRunner(arch, size string, cpu, ramGiB int, families string) Runner {
+	return Runner{
+		labels: []string{"runs-on", "linux", arch, size},
+		runsOn: fmt.Sprintf("cpu=%d/ram=%d/family=%s/image=ubuntu24-full-%s/volume=64gb:gp3",
+			cpu, ramGiB, families, arch),
+	}
+}
 
 var (
-	linux_x64_5xlarge   = []string{"self-hosted", "linux", "x64", "5xlarge"}
-	linux_x64_4xlarge   = []string{"self-hosted", "linux", "x64", "4xlarge"}
-	linux_x64_2xlarge   = []string{"self-hosted", "linux", "x64", "2xlarge"}
-	linux_x64_xlarge    = []string{"self-hosted", "linux", "x64", "xlarge"}
-	linux_arm64_2xlarge = []string{"self-hosted", "linux", "arm64", "2xlarge"}
-	linux_arm64_xlarge  = []string{"self-hosted", "linux", "arm64", "xlarge"}
-	linux_x64           = []string{"ubuntu-latest"}
-	linux_arm64         = []string{"ubuntu-24.04-arm"}
+	linux_x64_xlarge       = runsOnRunner("x64", "xlarge", 4, 8, "c6a+c7a")
+	linux_x64_2xlarge      = runsOnRunner("x64", "2xlarge", 8, 16, "c6a+c7a")
+	linux_x64_4xlarge      = runsOnRunner("x64", "4xlarge", 16, 32, "c6a+c7a")
+	linux_x64_4xlarge_64gb = runsOnRunner("x64", "4xlarge-64gb", 16, 64, "m6a+m7a")
+	linux_arm64_xlarge     = runsOnRunner("arm64", "xlarge", 4, 8, "c7g+c8g")
+	linux_arm64_2xlarge    = runsOnRunner("arm64", "2xlarge", 8, 16, "c7g+c8g")
+
+	linux_x64   = Runner{labels: []string{"ubuntu-latest"}}
+	linux_arm64 = Runner{labels: []string{"ubuntu-24.04-arm"}}
 )
 
 type TestGroupMetadata struct {
@@ -176,7 +191,8 @@ func getTestGroups(testGroupName string) []TestGroupExecutionContext {
 	for _, runner := range runners {
 		groups = append(groups, TestGroupExecutionContext{
 			Name:   testGroupName,
-			Runner: runner,
+			Runner: runner.labels,
+			RunsOn: runner.runsOn,
 		})
 	}
 
@@ -210,14 +226,14 @@ func getRunners(testGroupName string) []Runner {
 		"itest-get_messages_in_ts":       {linux_x64_xlarge},
 		"itest-lite_migration":           {linux_x64_xlarge},
 		"itest-lookup_robust_address":    {linux_x64_xlarge},
-		"itest-manual_onboarding":        {linux_x64_4xlarge},
+		"itest-manual_onboarding":        {linux_x64_2xlarge},
 		"itest-mempool":                  {linux_x64_xlarge},
 		"itest-mpool_msg_uuid":           {linux_x64_xlarge},
 		"itest-mpool_push_with_uuid":     {linux_x64_xlarge},
 		"itest-msgindex":                 {linux_x64_xlarge},
 		"itest-multisig":                 {linux_x64_xlarge},
 		"itest-net":                      {linux_x64_xlarge},
-		"itest-niporep_manual":           {linux_x64_5xlarge},
+		"itest-niporep_manual":           {linux_x64_4xlarge_64gb},
 		"itest-nonce":                    {linux_x64_xlarge},
 		"itest-path_detach_redeclare":    {linux_x64_xlarge},
 		"itest-sector_import_full":       {linux_x64_2xlarge},
@@ -229,11 +245,11 @@ func getRunners(testGroupName string) []Runner {
 		"itest-simulation":               {linux_x64_xlarge},
 		"itest-solstice_fault_recover":   {linux_x64_2xlarge},
 		"itest-solstice_miner":           {linux_x64_2xlarge},
-		"itest-solstice_miner_fees":      {linux_x64_2xlarge},
+		"itest-solstice_miner_fees":      {linux_x64_xlarge},
 		"itest-solstice_reward":          {linux_x64_2xlarge},
 		"itest-wdpost":                   {linux_x64_2xlarge},
 		"itest-wdpost_config":            {linux_x64_2xlarge},
-		"itest-worker":                   {linux_x64_4xlarge},
+		"itest-worker":                   {linux_x64_2xlarge},
 		"multicore-sdr":                  {linux_x64_xlarge},
 		"unit-cli":                       {linux_x64, linux_arm64},
 		"unit-node":                      {linux_x64_xlarge, linux_arm64_xlarge},
