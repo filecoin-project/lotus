@@ -139,6 +139,9 @@ jobs:
   test:
     needs: [discover, cache]
     name: Test (${{ matrix.name }}) ${{ toJson(matrix.runner) }}
+    # The run ID, attempt and matrix index give each RunsOn job a unique label.
+    # env=production selects the RunsOn stack.
+    # If matrix.runs_on is empty, matrix.runner selects a GitHub-hosted runner.
     runs-on: >-
       ${{ matrix.runs_on &&
           format('runs-on={0}-{1}-{2}/env=production/{3}',

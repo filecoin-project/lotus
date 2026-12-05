@@ -9,6 +9,9 @@ import (
 )
 
 func TestRunsOnRunnerSelection(t *testing.T) {
+	// An empty expected image denotes a GitHub-hosted runner.
+	const githubHosted = ""
+
 	for _, tc := range []struct {
 		name   string
 		owner  string
@@ -17,8 +20,8 @@ func TestRunsOnRunnerSelection(t *testing.T) {
 	}{
 		{name: "upstream storage", owner: "filecoin-project", group: "unit-storage", images: []string{"ubuntu24-full-x64", "ubuntu24-full-arm64"}},
 		{name: "upstream proofs", owner: "filecoin-project", group: "itest-niporep_manual", images: []string{"ubuntu24-full-x64"}},
-		{name: "upstream GitHub-hosted", owner: "filecoin-project", group: "unit-rest", images: []string{"", ""}},
-		{name: "fork GitHub-hosted", owner: "example-fork", group: "unit-storage", images: []string{""}},
+		{name: "upstream GitHub-hosted", owner: "filecoin-project", group: "unit-rest", images: []string{githubHosted, githubHosted}},
+		{name: "fork GitHub-hosted", owner: "example-fork", group: "unit-storage", images: []string{githubHosted}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("GITHUB_REPOSITORY_OWNER", tc.owner)
@@ -28,12 +31,12 @@ func TestRunsOnRunnerSelection(t *testing.T) {
 			}
 			for i, image := range tc.images {
 				if !slices.Contains(groups[i].Runner, "runs-on") {
-					if image != "" || groups[i].RunsOn != "" {
+					if image != githubHosted || groups[i].RunsOn != "" {
 						t.Errorf("%s: unexpected GitHub-hosted job %+v, want RunsOn image %q", tc.group, groups[i], image)
 					}
 					continue
 				}
-				if image == "" || !slices.Contains(strings.Split(groups[i].RunsOn, "/"), "image="+image) {
+				if image == githubHosted || !slices.Contains(strings.Split(groups[i].RunsOn, "/"), "image="+image) {
 					t.Errorf("%s: got RunsOn job %+v, want image %q", tc.group, groups[i], image)
 				}
 			}

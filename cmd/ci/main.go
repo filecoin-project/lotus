@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -21,37 +22,28 @@ type TestGroupExecutionContext struct {
 }
 
 type Runner struct {
-	// Labels identify the runner in GitHub check names.
+	// labels appear in check names and select GitHub-hosted runners.
+	// RunsOn jobs are scheduled using runsOn.
 	labels []string
 	runsOn string
 }
 
+func runsOnRunner(arch, size string, cpu, ramGiB int, families string) Runner {
+	return Runner{
+		labels: []string{"runs-on", "linux", arch, size},
+		runsOn: fmt.Sprintf("cpu=%d/ram=%d/family=%s/image=ubuntu24-full-%s/volume=64gb:gp3",
+			cpu, ramGiB, families, arch),
+	}
+}
+
 var (
-	// The Lotus 5xlarge check label maps to m6a.4xlarge or m7a.4xlarge for 64 GiB of RAM.
-	linux_x64_5xlarge = Runner{
-		labels: []string{"runs-on", "linux", "x64", "5xlarge"},
-		runsOn: "cpu=16/ram=64/family=m6a+m7a/image=ubuntu24-full-x64/volume=64gb:gp3",
-	}
-	linux_x64_4xlarge = Runner{
-		labels: []string{"runs-on", "linux", "x64", "4xlarge"},
-		runsOn: "cpu=16/ram=32/family=c6a+c7a/image=ubuntu24-full-x64/volume=64gb:gp3",
-	}
-	linux_x64_2xlarge = Runner{
-		labels: []string{"runs-on", "linux", "x64", "2xlarge"},
-		runsOn: "cpu=8/ram=16/family=c6a+c7a/image=ubuntu24-full-x64/volume=64gb:gp3",
-	}
-	linux_x64_xlarge = Runner{
-		labels: []string{"runs-on", "linux", "x64", "xlarge"},
-		runsOn: "cpu=4/ram=8/family=c6a+c7a/image=ubuntu24-full-x64/volume=64gb:gp3",
-	}
-	linux_arm64_2xlarge = Runner{
-		labels: []string{"runs-on", "linux", "arm64", "2xlarge"},
-		runsOn: "cpu=8/ram=16/family=c7g+c8g/image=ubuntu24-full-arm64/volume=64gb:gp3",
-	}
-	linux_arm64_xlarge = Runner{
-		labels: []string{"runs-on", "linux", "arm64", "xlarge"},
-		runsOn: "cpu=4/ram=8/family=c7g+c8g/image=ubuntu24-full-arm64/volume=64gb:gp3",
-	}
+	linux_x64_xlarge       = runsOnRunner("x64", "xlarge", 4, 8, "c6a+c7a")
+	linux_x64_2xlarge      = runsOnRunner("x64", "2xlarge", 8, 16, "c6a+c7a")
+	linux_x64_4xlarge      = runsOnRunner("x64", "4xlarge", 16, 32, "c6a+c7a")
+	linux_x64_4xlarge_64gb = runsOnRunner("x64", "4xlarge-64gb", 16, 64, "m6a+m7a")
+	linux_arm64_xlarge     = runsOnRunner("arm64", "xlarge", 4, 8, "c7g+c8g")
+	linux_arm64_2xlarge    = runsOnRunner("arm64", "2xlarge", 8, 16, "c7g+c8g")
+
 	linux_x64   = Runner{labels: []string{"ubuntu-latest"}}
 	linux_arm64 = Runner{labels: []string{"ubuntu-24.04-arm"}}
 )
@@ -241,7 +233,7 @@ func getRunners(testGroupName string) []Runner {
 		"itest-msgindex":                 {linux_x64_xlarge},
 		"itest-multisig":                 {linux_x64_xlarge},
 		"itest-net":                      {linux_x64_xlarge},
-		"itest-niporep_manual":           {linux_x64_5xlarge},
+		"itest-niporep_manual":           {linux_x64_4xlarge_64gb},
 		"itest-nonce":                    {linux_x64_xlarge},
 		"itest-path_detach_redeclare":    {linux_x64_xlarge},
 		"itest-sector_import_full":       {linux_x64_2xlarge},
