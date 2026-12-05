@@ -139,6 +139,14 @@ jobs:
   test:
     needs: [discover, cache]
     name: Test (${{ matrix.name }}) ${{ toJson(matrix.runner) }}
+    # RunsOn tests share a queue across runs for each test and architecture.
+    # GitHub-hosted jobs use individual groups so they can run in parallel.
+    concurrency:
+      group: >-
+        ${{ matrix.runs_on &&
+            format('lotus-runs-on-{0}-{1}', matrix.name, matrix.runner[2]) ||
+            format('lotus-github-hosted-{0}-{1}-{2}', github.run_id, github.run_attempt, strategy.job-index) }}
+      queue: max
     # The run ID, attempt and matrix index give each RunsOn job a unique label.
     # env=production selects the RunsOn stack.
     # If matrix.runs_on is empty, matrix.runner selects a GitHub-hosted runner.
