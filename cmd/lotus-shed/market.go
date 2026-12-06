@@ -274,7 +274,7 @@ var marketExportDatastoreCmd = &cli.Command{
 
 		// Create a file for the backup
 		fpath := path.Join(backupDir, "markets.datastore.backup")
-		out, err := os.OpenFile(fpath, os.O_CREATE|os.O_WRONLY, 0644)
+		out, err := os.OpenFile(fpath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
 		if err != nil {
 			return xerrors.Errorf("opening backup file %s: %w", fpath, err)
 		}
