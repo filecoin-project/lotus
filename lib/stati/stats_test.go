@@ -45,3 +45,24 @@ func TestCovar(t *testing.T) {
 		t.Logf("\txVar: %f yVar: %f covar: %f", out.StddevX(), out.StddevY(), out.Covariance())
 	}
 }
+
+func TestHistogramGet(t *testing.T) {
+	h, err := NewHistogram([]float64{1, 2, 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []float64{0.5, 1, 1.5, 2, 3, 3, 4} {
+		h.Observe(x)
+	}
+
+	if h.Total() != 7 {
+		t.Fatalf("expected total 7, got %d", h.Total())
+	}
+	// Observations below the first bucket are counted only in the total.
+	expected := []uint64{2, 1, 3}
+	for i, want := range expected {
+		if got := h.Get(i); got != want {
+			t.Errorf("bucket %d (>= %v): expected %d, got %d", i, h.Buckets[i+1], want, got)
+		}
+	}
+}

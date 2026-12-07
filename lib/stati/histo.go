@@ -47,7 +47,7 @@ func (h *Histogram) Total() uint64 {
 
 func (h *Histogram) Get(i int) uint64 {
 	if i >= len(h.Counts)-2 {
-		return h.Counts[i]
+		return h.Counts[i+1]
 	}
 	return h.Counts[i+1] - h.Counts[i+2]
 }
