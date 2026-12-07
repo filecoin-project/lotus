@@ -19,6 +19,9 @@ type MemPoolFilter struct {
 	mu        sync.Mutex
 	collected []*types.SignedMessage
 	lastTaken time.Time
+	// subDone is closed by ClearSubChannel to release a collector parked in a
+	// send to ch.
+	subDone chan struct{}
 }
 
 var _ Filter = (*MemPoolFilter)(nil)
@@ -31,6 +34,7 @@ func (f *MemPoolFilter) SetSubChannel(ch chan<- interface{}) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.ch = ch
+	f.subDone = make(chan struct{})
 	f.collected = nil
 }
 
@@ -38,17 +42,28 @@ func (f *MemPoolFilter) ClearSubChannel() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.ch = nil
+	if f.subDone != nil {
+		close(f.subDone)
+		f.subDone = nil
+	}
 }
 
 func (f *MemPoolFilter) CollectMessage(ctx context.Context, msg *types.SignedMessage) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 
 	// if we have a subscription channel then push message to it
-	if f.ch != nil {
-		f.ch <- msg
+	if ch, done := f.ch, f.subDone; ch != nil {
+		// Send without the filter lock: the subscriber needs it to clear the
+		// channel, and the caller holds the filter manager lock.
+		f.mu.Unlock()
+		select {
+		case ch <- msg:
+		case <-done:
+		}
 		return
 	}
+
+	defer f.mu.Unlock()
 
 	if f.maxResults > 0 && len(f.collected) == f.maxResults {
 		copy(f.collected, f.collected[1:])

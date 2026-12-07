@@ -53,6 +53,9 @@ type eventFilter struct {
 	collected []*index.CollectedEvent
 	lastTaken time.Time
 	ch        chan<- interface{}
+	// subDone is closed by ClearSubChannel to release a collector parked in a
+	// send to ch.
+	subDone chan struct{}
 }
 
 var _ Filter = (*eventFilter)(nil)
@@ -65,6 +68,7 @@ func (f *eventFilter) SetSubChannel(ch chan<- interface{}) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.ch = ch
+	f.subDone = make(chan struct{})
 	f.collected = nil
 }
 
@@ -72,6 +76,10 @@ func (f *eventFilter) ClearSubChannel() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.ch = nil
+	if f.subDone != nil {
+		close(f.subDone)
+		f.subDone = nil
+	}
 }
 
 func (f *eventFilter) CollectEvents(ctx context.Context, te *TipSetEvents, revert bool, resolver AddressResolver) error {
@@ -115,9 +123,17 @@ func (f *eventFilter) CollectEvents(ctx context.Context, te *TipSetEvents, rever
 
 			f.mu.Lock()
 			// if we have a subscription channel then push event to it
-			if f.ch != nil {
-				f.ch <- cev
+			if ch, done := f.ch, f.subDone; ch != nil {
+				// Send without the filter lock: the subscriber needs it to clear
+				// the channel, and the caller holds the filter manager lock.
 				f.mu.Unlock()
+				select {
+				case ch <- cev:
+				case <-done:
+					// Nothing reads the channel any more, so there is nobody
+					// left to deliver the rest of the tipset to.
+					return nil
+				}
 				continue
 			}
 

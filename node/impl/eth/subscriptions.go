@@ -241,6 +241,14 @@ func (e *ethSubscription) stop() {
 	if e.quit != nil {
 		e.quit()
 		e.quit = nil
+
+		// e.in has no reader once start returns, so release any collector parked
+		// in a send to it before uninstalling: the filter managers take their own
+		// lock to remove a filter, and a parked collector holds it.
+		for _, f := range e.filters {
+			f.ClearSubChannel()
+		}
+
 		e.mu.Unlock()
 
 		for _, f := range e.filters {
