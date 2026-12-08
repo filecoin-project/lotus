@@ -20,7 +20,7 @@ type MemPoolFilter struct {
 	collected []*types.SignedMessage
 	lastTaken time.Time
 	// subDone is closed by ClearSubChannel to release a collector parked in a
-	// send to ch.
+	// send to ch. It is set with ch and non-nil for as long as ch is.
 	subDone chan struct{}
 }
 
@@ -41,11 +41,11 @@ func (f *MemPoolFilter) SetSubChannel(ch chan<- interface{}) {
 func (f *MemPoolFilter) ClearSubChannel() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.ch = nil
-	if f.subDone != nil {
-		close(f.subDone)
-		f.subDone = nil
+	if f.ch == nil {
+		return
 	}
+	f.ch = nil
+	close(f.subDone)
 }
 
 func (f *MemPoolFilter) CollectMessage(ctx context.Context, msg *types.SignedMessage) {

@@ -54,7 +54,7 @@ type eventFilter struct {
 	lastTaken time.Time
 	ch        chan<- interface{}
 	// subDone is closed by ClearSubChannel to release a collector parked in a
-	// send to ch.
+	// send to ch. It is set with ch and non-nil for as long as ch is.
 	subDone chan struct{}
 }
 
@@ -75,11 +75,11 @@ func (f *eventFilter) SetSubChannel(ch chan<- interface{}) {
 func (f *eventFilter) ClearSubChannel() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.ch = nil
-	if f.subDone != nil {
-		close(f.subDone)
-		f.subDone = nil
+	if f.ch == nil {
+		return
 	}
+	f.ch = nil
+	close(f.subDone)
 }
 
 func (f *eventFilter) CollectEvents(ctx context.Context, te *TipSetEvents, revert bool, resolver AddressResolver) error {

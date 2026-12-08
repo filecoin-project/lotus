@@ -19,7 +19,7 @@ type TipSetFilter struct {
 	collected []types.TipSetKey
 	lastTaken time.Time
 	// subDone is closed by ClearSubChannel to release a collector parked in a
-	// send to ch.
+	// send to ch. It is set with ch and non-nil for as long as ch is.
 	subDone chan struct{}
 }
 
@@ -40,11 +40,11 @@ func (f *TipSetFilter) SetSubChannel(ch chan<- interface{}) {
 func (f *TipSetFilter) ClearSubChannel() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.ch = nil
-	if f.subDone != nil {
-		close(f.subDone)
-		f.subDone = nil
+	if f.ch == nil {
+		return
 	}
+	f.ch = nil
+	close(f.subDone)
 }
 
 func (f *TipSetFilter) CollectTipSet(ctx context.Context, ts *types.TipSet) {
