@@ -13,7 +13,11 @@ defaults:
     shell: bash
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Isolate PR reruns so they cannot cancel CI for a newer commit.
+  group: >-
+    ${{ github.event_name == 'pull_request' && github.run_attempt != '1' &&
+        format('{0}-rerun-{1}', github.workflow, github.run_id) ||
+        format('{0}-{1}', github.workflow, github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
