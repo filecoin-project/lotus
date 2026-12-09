@@ -36,8 +36,12 @@ func TestRunsOnRunnerSelection(t *testing.T) {
 					}
 					continue
 				}
-				if image == githubHosted || !slices.Contains(strings.Split(groups[i].RunsOn, "/"), "image="+image) {
+				labels := strings.Split(groups[i].RunsOn, "/")
+				if image == githubHosted || !slices.Contains(labels, "image="+image) {
 					t.Errorf("%s: got RunsOn job %+v, want image %q", tc.group, groups[i], image)
+				}
+				if !slices.Contains(labels, "spot=false") {
+					t.Errorf("%s: got RunsOn job %+v, want on-demand (spot=false)", tc.group, groups[i])
 				}
 			}
 		})
