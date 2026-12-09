@@ -15,6 +15,7 @@ import (
 	cbg "github.com/whyrusleeping/cbor-gen"
 
 	"github.com/filecoin-project/go-address"
+	"github.com/filecoin-project/go-bitfield"
 	"github.com/filecoin-project/go-state-types/abi"
 	actorstypes "github.com/filecoin-project/go-state-types/actors"
 	"github.com/filecoin-project/go-state-types/big"
@@ -53,6 +54,7 @@ import (
 	"github.com/filecoin-project/lotus/chain/actors/builtin/reward"
 	"github.com/filecoin-project/lotus/chain/actors/builtin/system"
 	"github.com/filecoin-project/lotus/chain/actors/builtin/verifreg"
+	"github.com/filecoin-project/lotus/chain/actors/policy"
 	"github.com/filecoin-project/lotus/chain/consensus/filcns"
 	"github.com/filecoin-project/lotus/chain/state"
 	"github.com/filecoin-project/lotus/chain/stmgr"
@@ -60,6 +62,7 @@ import (
 	"github.com/filecoin-project/lotus/chain/types/ethtypes"
 	"github.com/filecoin-project/lotus/chain/vm"
 	"github.com/filecoin-project/lotus/chain/wallet/key"
+	"github.com/filecoin-project/lotus/conformance"
 	"github.com/filecoin-project/lotus/itests/kit"
 	"github.com/filecoin-project/lotus/node/impl"
 )
@@ -904,6 +907,116 @@ func TestMigrationNV23(t *testing.T) {
 	require.NoError(t, err)
 	state := f090StatePost.State.(*account14.State)
 	require.Equal(t, state.Address, f090Addr)
+}
+
+// NV29 sectors can reach ten years after migration, including one already at its five-year limit.
+func TestMigrationNV30SectorLifetime(t *testing.T) {
+	const (
+		actorYear    abi.ChainEpoch = 1_051_897
+		fiveYears                   = 5 * actorYear
+		tenYears                    = 10 * actorYear
+		upgradeEpoch                = 2 * actorYear
+	)
+	ctx := t.Context()
+	client, provider, _ := kit.EnsembleMinimal(t, kit.MockProofs(), kit.PresealSectors(2), kit.UpgradeSchedule(
+		stmgr.Upgrade{Network: network.Version29, Height: -1},
+		stmgr.Upgrade{Network: network.Version30, Height: upgradeEpoch, Migration: filcns.UpgradeActorsV20},
+	))
+	genesis, err := client.ChainGetGenesis(ctx)
+	require.NoError(t, err)
+	sectors, err := client.StateMinerActiveSectors(ctx, provider.ActorAddr, genesis.Key())
+	require.NoError(t, err)
+	require.Len(t, sectors, 2)
+	a, b := sectors[0], sectors[1]
+
+	sm := client.FullNode.(*impl.FullNodeAPI).StateManager
+	root := genesis.ParentState()
+	loadMiner := func() miner.State {
+		t.Helper()
+		act, err := sm.LoadActorRaw(ctx, provider.ActorAddr, root)
+		require.NoError(t, err)
+		st, err := miner.Load(sm.ChainStore().ActorStore(ctx), act)
+		require.NoError(t, err)
+		return st
+	}
+	expirationOf := func(sector *miner.SectorOnChainInfo) abi.ChainEpoch {
+		t.Helper()
+		stored, err := loadMiner().GetSector(sector.SectorNumber)
+		require.NoError(t, err)
+		require.NotNil(t, stored)
+		return stored.Expiration
+	}
+
+	// Execute only the extension messages, treating both sectors as continuously proven between them.
+	driver := conformance.NewDriver(ctx, nil, conformance.DriverOpts{})
+	extend := func(sector *miner.SectorOnChainInfo, epoch, expiration abi.ChainEpoch) *vm.ApplyRet {
+		t.Helper()
+		loc, err := loadMiner().FindSector(sector.SectorNumber)
+		require.NoError(t, err)
+		params, err := actors.SerializeParams(&miner.ExtendSectorExpiration2Params{
+			Extensions: []miner.ExpirationExtension2{{
+				Deadline:      loc.Deadline,
+				Partition:     loc.Partition,
+				Sectors:       bitfield.NewFromSet([]uint64{uint64(sector.SectorNumber)}),
+				NewExpiration: expiration,
+			}},
+		})
+		require.NoError(t, err)
+		owner, err := sm.LoadActorRaw(ctx, provider.OwnerKey.Address, root)
+		require.NoError(t, err)
+		result, nextRoot, err := driver.ExecuteMessage(sm.ChainStore().StateBlockstore(), conformance.ExecuteMessageParams{
+			Preroot:        root,
+			Epoch:          epoch,
+			NetworkVersion: sm.GetNetworkVersion(ctx, epoch),
+			Timestamp:      genesis.MinTimestamp() + uint64(epoch)*buildconstants.BlockDelaySecs,
+			CircSupply:     conformance.DefaultCirculatingSupply,
+			BaseFee:        conformance.DefaultBaseFee,
+			Message: &types.Message{
+				From:       provider.OwnerKey.Address,
+				To:         provider.ActorAddr,
+				Nonce:      owner.Nonce,
+				Method:     builtin.MethodsMiner.ExtendSectorExpiration2,
+				Params:     params,
+				Value:      big.Zero(),
+				GasLimit:   buildconstants.BlockGasLimit,
+				GasFeeCap:  conformance.DefaultBaseFee,
+				GasPremium: big.Zero(),
+			},
+		})
+		require.NoError(t, err)
+		root = nextRoot
+		return result
+	}
+
+	require.NoError(t, extend(a, upgradeEpoch, a.Activation+fiveYears).ActorErr)
+	rejected := extend(b, upgradeEpoch, b.Activation+fiveYears+builtin.EpochsInDay)
+	require.Equal(t, exitcode.ErrIllegalArgument, rejected.ExitCode)
+	require.ErrorContains(t, rejected.ActorErr, fmt.Sprintf("cannot exceed %d after activation", fiveYears))
+	require.Equal(t, b.Expiration, expirationOf(b))
+
+	root, err = sm.HandleStateForks(ctx, root, upgradeEpoch, nil, nil)
+	require.NoError(t, err)
+	require.Equal(t, a.Activation+fiveYears, expirationOf(a))
+	require.Equal(t, b.Expiration, expirationOf(b))
+
+	maxExtension, err := policy.GetMaxSectorExpirationExtension(network.Version30)
+	require.NoError(t, err)
+	for _, sector := range []*miner.SectorOnChainInfo{b, a} {
+		epoch := expirationOf(sector) - builtin.EpochsInDay
+		require.NoError(t, extend(sector, epoch, epoch+maxExtension).ActorErr)
+		require.Equal(t, epoch+1278*builtin.EpochsInDay, expirationOf(sector))
+	}
+
+	// At this age even ten years plus a day is within the 1,278-day extension window.
+	epoch := b.Activation + 27*actorYear/4
+	rejected = extend(b, epoch, b.Activation+tenYears+builtin.EpochsInDay)
+	require.Equal(t, exitcode.ErrIllegalArgument, rejected.ExitCode)
+	require.ErrorContains(t, rejected.ActorErr, fmt.Sprintf("cannot exceed %d after activation", tenYears))
+	for _, sector := range sectors {
+		target := sector.Activation + policy.GetSectorMaxLifetime(sector.SealProof, sm.GetNetworkVersion(ctx, epoch))
+		require.NoError(t, extend(sector, epoch, target).ActorErr)
+		require.Equal(t, sector.Activation+tenYears, expirationOf(sector))
+	}
 }
 
 func TestMigrationNV30PledgeRampCleanup(t *testing.T) {

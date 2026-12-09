@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/filecoin-project/go-state-types/abi"
+	"github.com/filecoin-project/go-state-types/network"
 	builtin0 "github.com/filecoin-project/specs-actors/actors/builtin"
 	miner0 "github.com/filecoin-project/specs-actors/actors/builtin/miner"
 	paych0 "github.com/filecoin-project/specs-actors/actors/builtin/paych"
@@ -67,4 +68,11 @@ func TestPartitionSizes(t *testing.T) {
 		}
 		require.Equal(t, sizeOld, sizeNew)
 	}
+}
+
+// A V1.1 sector's lifetime limit rises from five to ten years at NV30.
+func TestGetSectorMaxLifetime(t *testing.T) {
+	const proof = abi.RegisteredSealProof_StackedDrg32GiBV1_1
+	require.Equal(t, abi.ChainEpoch(5_256_000), GetSectorMaxLifetime(proof, network.Version29))
+	require.Equal(t, abi.ChainEpoch(10_518_970), GetSectorMaxLifetime(proof, network.Version30))
 }
