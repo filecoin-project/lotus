@@ -62,13 +62,10 @@ func Load(store adt.Store, act *types.Actor) (State, error) {
 		case actorstypes.Version19:
 			return load19(store, act.Head)
 
-		case actorstypes.Version20:
-			return load20(store, act.Head)
-
 		}
 	}
 
-	return nil, xerrors.Errorf("unknown actor code %s", act.Code)
+	return nil, xerrors.Errorf("unknown actor code %s (datacap actor only exists in actors v9 through v19)", act.Code)
 }
 
 func MakeState(store adt.Store, av actorstypes.Version, governor address.Address, bitwidth uint64) (State, error) {
@@ -107,11 +104,8 @@ func MakeState(store adt.Store, av actorstypes.Version, governor address.Address
 	case actorstypes.Version19:
 		return make19(store, governor, bitwidth)
 
-	case actorstypes.Version20:
-		return make20(store, governor, bitwidth)
-
 	default:
-		return nil, xerrors.Errorf("datacap actor only valid for actors v9 and above, got %d", av)
+		return nil, xerrors.Errorf("datacap actor only valid for actors v9 through v19, got %d", av)
 	}
 }
 
@@ -141,6 +135,5 @@ func AllCodes() []cid.Cid {
 		(&state17{}).Code(),
 		(&state18{}).Code(),
 		(&state19{}).Code(),
-		(&state20{}).Code(),
 	}
 }
