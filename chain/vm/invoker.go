@@ -20,6 +20,7 @@ import (
 	"github.com/filecoin-project/lotus/chain/actors"
 	"github.com/filecoin-project/lotus/chain/actors/aerrors"
 	"github.com/filecoin-project/lotus/chain/actors/builtin"
+	"github.com/filecoin-project/lotus/chain/state"
 	"github.com/filecoin-project/lotus/chain/types"
 )
 
@@ -283,19 +284,56 @@ func DecodeParams(b []byte, out interface{}) error {
 }
 
 func DumpActorState(i *ActorRegistry, act *types.Actor, b []byte) (interface{}, error) {
-	actInfo, ok := i.actors[act.Code]
+	return i.DecodeState(act, b)
+}
+
+func (r *ActorRegistry) DecodeState(act *types.Actor, b []byte) (interface{}, error) {
+	actInfo, ok := r.actors[act.Code]
 	if !ok {
 		return nil, xerrors.Errorf("state type for actor %s not found", act.Code)
 	}
+	return decodeActorState(actInfo.vmActor, act, b)
+}
 
-	um := actInfo.vmActor.State()
-	if um == nil {
+// ActorStateDecoder decodes the head block of an actor read from the selected tree.
+type ActorStateDecoder func(*types.Actor, []byte) (interface{}, error)
+
+func ActorStateDecoderForTree(st *state.StateTree, legacyRegistry func() *ActorRegistry) (ActorStateDecoder, error) {
+	if table, ok := st.ActorTypes(); ok {
+		return ActorStateDecoderForManifest(table.ActorsVersion, st.ActorCodeIndex().ByName)
+	}
+	return legacyRegistry().DecodeState, nil
+}
+
+// ActorStateDecoderForManifest binds the version's Go decoders to the codes in the root's manifest.
+func ActorStateDecoderForManifest(version uint64, codes map[string]cid.Cid) (ActorStateDecoder, error) {
+	if version < uint64(actorstypes.Version8) || version > uint64(actors.LatestVersion) {
+		return nil, xerrors.Errorf("unsupported actors version %d for state decoding", version)
+	}
+	entries := make(map[cid.Cid]builtin.RegistryEntry, len(codes))
+	for _, entry := range builtin.MakeRegistryForManifest(actorstypes.Version(version), codes) {
+		entries[entry.Code()] = entry
+	}
+	return func(act *types.Actor, b []byte) (interface{}, error) {
+		entry, ok := entries[act.Code]
+		if !ok {
+			return nil, xerrors.Errorf("no state decoder for actor type %q in actors version %d", act.Type, version)
+		}
+		return decodeActorState(entry, act, b)
+	}, nil
+}
+
+func decodeActorState(entry builtin.RegistryEntry, act *types.Actor, b []byte) (interface{}, error) {
+	prototype := entry.State()
+	if prototype == nil {
 		if act.Head != EmptyObjectCid {
 			return nil, xerrors.Errorf("actor with code %s should only have empty object (%s) as its Head, instead has %s", act.Code, EmptyObjectCid, act.Head)
 		}
 
 		return nil, nil
 	}
+	// Readers may decode multiple actors of the same type concurrently.
+	um := reflect.New(reflect.TypeOf(prototype).Elem()).Interface().(cbg.CBORUnmarshaler)
 	if err := um.UnmarshalCBOR(bytes.NewReader(b)); err != nil {
 		return nil, xerrors.Errorf("unmarshaling actor state: %w", err)
 	}

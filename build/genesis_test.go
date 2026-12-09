@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/ipfs/go-cid"
@@ -16,10 +17,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/filecoin-project/go-address"
+	actorstypes "github.com/filecoin-project/go-state-types/actors"
+	"github.com/filecoin-project/go-state-types/builtin"
+	"github.com/filecoin-project/go-state-types/manifest"
 
 	"github.com/filecoin-project/lotus/blockstore"
 	"github.com/filecoin-project/lotus/build"
 	"github.com/filecoin-project/lotus/build/buildconstants"
+	"github.com/filecoin-project/lotus/chain/actors"
 	"github.com/filecoin-project/lotus/chain/state"
 	"github.com/filecoin-project/lotus/chain/types"
 	"github.com/filecoin-project/lotus/node/bundle"
@@ -55,6 +60,51 @@ func TestGenesis(t *testing.T) {
 			requireGenesisCodeLoadable(t, gotDecompressed, test.network, test.bundled)
 		})
 	}
+}
+
+// A V6 genesis can supply its own bundle or omit blocks from the configured one.
+// Startup must restore the exact bundle named by the genesis root.
+func TestLoadGenesisBundleV6(t *testing.T) {
+	ctx := t.Context()
+	bs := blockstore.NewMemory()
+	cst := cbor.NewCborStore(bs)
+	const av = actorstypes.Version20
+	require.NoError(t, bundle.LoadBundles(ctx, bs, av))
+	bundleRoot, ok := actors.GetManifest(av)
+	require.True(t, ok)
+	makeHeader := func(root cid.Cid) *types.BlockHeader {
+		tree, err := state.NewStateTreeV6(ctx, cst, builtin.ActorTypes{ActorsVersion: uint64(av), Manifest: root})
+		require.NoError(t, err)
+		stateRoot, err := tree.Flush(ctx)
+		require.NoError(t, err)
+		return &types.BlockHeader{ParentStateRoot: stateRoot}
+	}
+	header := makeHeader(bundleRoot)
+	var mf manifest.Manifest
+	require.NoError(t, cst.Get(ctx, bundleRoot, &mf))
+	var data manifest.ManifestData
+	require.NoError(t, cst.Get(ctx, mf.Data, &data))
+	code, ok := actors.GetActorCodeID(av, manifest.AccountKey)
+	require.True(t, ok)
+	for _, missing := range []cid.Cid{code, mf.Data, bundleRoot} {
+		require.NoError(t, bs.DeleteBlock(ctx, missing))
+		require.NoError(t, bundle.LoadGenesisBundle(ctx, bs, header))
+		has, err := bs.Has(ctx, missing)
+		require.NoError(t, err)
+		require.True(t, has, "missing genesis bundle block %s", missing)
+	}
+
+	slices.Reverse(data.Entries)
+	var err error
+	mf.Data, err = cst.Put(ctx, &data)
+	require.NoError(t, err)
+	customRoot, err := cst.Put(ctx, &mf)
+	require.NoError(t, err)
+	require.NotEqual(t, bundleRoot, customRoot)
+	customHeader := makeHeader(customRoot)
+	require.NoError(t, bundle.LoadGenesisBundle(ctx, bs, customHeader))
+	require.NoError(t, bs.DeleteBlock(ctx, code))
+	require.ErrorContains(t, bundle.LoadGenesisBundle(ctx, bs, customHeader), customRoot.String())
 }
 
 // requireGenesisCodeLoadable loads a genesis car with its actor code removed, as a car exported

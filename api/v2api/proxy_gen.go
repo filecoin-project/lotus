@@ -12,6 +12,7 @@ import (
 	"github.com/filecoin-project/go-jsonrpc"
 	"github.com/filecoin-project/go-state-types/abi"
 
+	"github.com/filecoin-project/lotus/api"
 	apitypes "github.com/filecoin-project/lotus/api/types"
 	"github.com/filecoin-project/lotus/chain/types"
 	"github.com/filecoin-project/lotus/chain/types/ethtypes"
@@ -124,6 +125,8 @@ type FullNodeMethods struct {
 
 	NetVersion func(p0 context.Context) (string, error) `perm:"read"`
 
+	StateActorTypes func(p0 context.Context, p1 api.StateActorTypesOptions, p2 types.TipSetSelector) (*api.ActorTypes, error) `perm:"read"`
+
 	StateGetActor func(p0 context.Context, p1 address.Address, p2 types.TipSetSelector) (*types.Actor, error) `perm:"read"`
 
 	StateGetID func(p0 context.Context, p1 address.Address, p2 types.TipSetSelector) (*address.Address, error) `perm:"read"`
@@ -234,6 +237,8 @@ type GatewayMethods struct {
 	NetListening func(p0 context.Context) (bool, error) ``
 
 	NetVersion func(p0 context.Context) (string, error) ``
+
+	StateActorTypes func(p0 context.Context, p1 api.StateActorTypesOptions, p2 types.TipSetSelector) (*api.ActorTypes, error) ``
 
 	StateGetActor func(p0 context.Context, p1 address.Address, p2 types.TipSetSelector) (*types.Actor, error) ``
 
@@ -797,6 +802,17 @@ func (s *FullNodeStub) NetVersion(p0 context.Context) (string, error) {
 	return "", ErrNotSupported
 }
 
+func (s *FullNodeStruct) StateActorTypes(p0 context.Context, p1 api.StateActorTypesOptions, p2 types.TipSetSelector) (*api.ActorTypes, error) {
+	if s.Internal.StateActorTypes == nil {
+		return nil, ErrNotSupported
+	}
+	return s.Internal.StateActorTypes(p0, p1, p2)
+}
+
+func (s *FullNodeStub) StateActorTypes(p0 context.Context, p1 api.StateActorTypesOptions, p2 types.TipSetSelector) (*api.ActorTypes, error) {
+	return nil, ErrNotSupported
+}
+
 func (s *FullNodeStruct) StateGetActor(p0 context.Context, p1 address.Address, p2 types.TipSetSelector) (*types.Actor, error) {
 	if s.Internal.StateGetActor == nil {
 		return nil, ErrNotSupported
@@ -1356,6 +1372,17 @@ func (s *GatewayStruct) NetVersion(p0 context.Context) (string, error) {
 
 func (s *GatewayStub) NetVersion(p0 context.Context) (string, error) {
 	return "", ErrNotSupported
+}
+
+func (s *GatewayStruct) StateActorTypes(p0 context.Context, p1 api.StateActorTypesOptions, p2 types.TipSetSelector) (*api.ActorTypes, error) {
+	if s.Internal.StateActorTypes == nil {
+		return nil, ErrNotSupported
+	}
+	return s.Internal.StateActorTypes(p0, p1, p2)
+}
+
+func (s *GatewayStub) StateActorTypes(p0 context.Context, p1 api.StateActorTypesOptions, p2 types.TipSetSelector) (*api.ActorTypes, error) {
+	return nil, ErrNotSupported
 }
 
 func (s *GatewayStruct) StateGetActor(p0 context.Context, p1 address.Address, p2 types.TipSetSelector) (*types.Actor, error) {

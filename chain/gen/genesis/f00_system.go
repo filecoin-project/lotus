@@ -19,15 +19,9 @@ import (
 )
 
 func SetupSystemActor(ctx context.Context, bs bstore.Blockstore, av actorstypes.Version) (*types.Actor, error) {
-
 	cst := cbor.NewCborStore(bs)
-	// TODO pass in built-in actors cid for V8 and later
-	st, err := system.MakeState(adt.WrapStore(ctx, cst), av, cid.Undef)
-	if err != nil {
-		return nil, err
-	}
-
-	if av >= actorstypes.Version8 {
+	var manifestData cid.Cid
+	if av >= actorstypes.Version8 && av < actorstypes.Version20 {
 		mfCid, ok := actors.GetManifest(av)
 		if !ok {
 			return nil, xerrors.Errorf("missing manifest for actors version %d", av)
@@ -38,9 +32,12 @@ func SetupSystemActor(ctx context.Context, bs bstore.Blockstore, av actorstypes.
 			return nil, xerrors.Errorf("loading manifest for actors version %d: %w", av, err)
 		}
 
-		if err := st.SetBuiltinActors(mf.Data); err != nil {
-			return nil, xerrors.Errorf("failed to set manifest data: %w", err)
-		}
+		manifestData = mf.Data
+	}
+
+	st, err := system.MakeState(adt.WrapStore(ctx, cst), av, manifestData)
+	if err != nil {
+		return nil, err
 	}
 
 	statecid, err := cst.Put(ctx, st.GetState())

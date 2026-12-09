@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -208,4 +209,32 @@ type ChainExportConfig struct {
 	IncludeMessages   bool
 	IncludeReceipts   bool
 	IncludeStateRoots bool
+}
+
+// StateActorTypesOptions selects an explicit state root instead of a tipset's parent state.
+type StateActorTypesOptions struct {
+	StateRoot *cid.Cid `json:",omitempty"`
+}
+
+// Validate checks that an explicit root and tipset selection are mutually exclusive.
+func (o StateActorTypesOptions) Validate(hasTipSet bool) error {
+	if o.StateRoot == nil {
+		return nil
+	}
+	if !o.StateRoot.Defined() {
+		return errors.New("state root must be defined")
+	}
+	if hasTipSet {
+		return errors.New("provide either a state root or a tipset, not both")
+	}
+	return nil
+}
+
+// ActorTypes describes the builtin actor bundle used by one state tree.
+type ActorTypes struct {
+	StateVersion  types.StateTreeVersion
+	ActorsVersion uint64
+	ManifestData  cid.Cid  // Undefined before actors v8.
+	Manifest      *cid.Cid `json:",omitempty"` // Omitted when the historical bundle root is unknown.
+	Codes         map[string]cid.Cid
 }

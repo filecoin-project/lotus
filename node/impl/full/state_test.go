@@ -5,17 +5,34 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ipfs/go-cid"
+	"github.com/ipfs/go-datastore"
+	cbor "github.com/ipfs/go-ipld-cbor"
 	"github.com/stretchr/testify/require"
 
 	"github.com/filecoin-project/go-state-types/abi"
+	actorstypes "github.com/filecoin-project/go-state-types/actors"
+	"github.com/filecoin-project/go-state-types/big"
+	builtintypes "github.com/filecoin-project/go-state-types/builtin"
+	"github.com/filecoin-project/go-state-types/manifest"
 	"github.com/filecoin-project/go-state-types/network"
 
+	"github.com/filecoin-project/lotus/api"
+	"github.com/filecoin-project/lotus/blockstore"
+	"github.com/filecoin-project/lotus/chain/actors"
+	"github.com/filecoin-project/lotus/chain/actors/adt"
+	"github.com/filecoin-project/lotus/chain/actors/builtin/system"
 	"github.com/filecoin-project/lotus/chain/actors/policy"
 	"github.com/filecoin-project/lotus/chain/beacon"
+	"github.com/filecoin-project/lotus/chain/consensus"
 	"github.com/filecoin-project/lotus/chain/consensus/filcns"
 	"github.com/filecoin-project/lotus/chain/gen"
+	"github.com/filecoin-project/lotus/chain/state"
 	"github.com/filecoin-project/lotus/chain/stmgr"
+	"github.com/filecoin-project/lotus/chain/store"
 	"github.com/filecoin-project/lotus/chain/types"
+	"github.com/filecoin-project/lotus/chain/types/mock"
+	"github.com/filecoin-project/lotus/node/bundle"
 	"github.com/filecoin-project/lotus/node/impl/full"
 )
 
@@ -23,6 +40,132 @@ func init() {
 	policy.SetSupportedProofTypes(abi.RegisteredSealProof_StackedDrg2KiBV1)
 	policy.SetConsensusMinerMinPower(abi.NewStoragePower(2048))
 	policy.SetMinVerifiedDealSize(abi.NewStoragePower(256))
+}
+
+// Both API versions must read the requested state's bundle, including historical
+// manifests and a V6 root that reuses a bundle under a new actors version.
+// StateReadState must use that root's recorded version to decode actor state.
+func TestStateActorTypes(t *testing.T) {
+	ctx := t.Context()
+	bs := blockstore.NewMemorySync()
+	cst := cbor.NewCborStore(bs)
+	require.NoError(t, bundle.LoadBundles(ctx, bs, actorstypes.Version19, actorstypes.Version20))
+	cs := store.NewChainStore(bs, bs, datastore.NewMapDatastore(), nil, nil)
+	t.Cleanup(func() { require.NoError(t, cs.Close()) })
+	exec := consensus.NewTipSetExecutor(nil)
+	sm, err := stmgr.NewStateManager(cs, exec, nil, nil, nil, nil, nil)
+	require.NoError(t, err)
+	stateAPI := &full.StateAPI{Chain: cs, StateManager: sm, TsExec: exec}
+	module := &full.StateModule{Chain: cs}
+	v2 := &full.StateModuleV2{State: full.StateAPI{StateModuleAPI: module}, Chain: full.ChainModuleV2{Chain: cs}}
+	for _, tc := range []struct {
+		name         string
+		stateVersion types.StateTreeVersion
+		av           actorstypes.Version
+		recorded     uint64
+		custom       bool
+	}{
+		{name: "legacy v0", stateVersion: types.StateTreeVersion0, av: actorstypes.Version0},
+		{name: "legacy v7", stateVersion: types.StateTreeVersion4, av: actorstypes.Version7, recorded: 7},
+		{name: "v19", stateVersion: types.StateTreeVersion5, av: actorstypes.Version19, recorded: 19},
+		{name: "historical state manifest", stateVersion: types.StateTreeVersion5, av: actorstypes.Version19, recorded: 19, custom: true},
+		{name: "v20", stateVersion: types.StateTreeVersion6, av: actorstypes.Version20, recorded: 20},
+		{name: "reused manifest", stateVersion: types.StateTreeVersion6, av: actorstypes.Version20, recorded: uint64(actors.LatestVersion) + 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var manifestRoot, dataRoot cid.Cid
+			codes, err := actors.GetActorCodeIDs(tc.av)
+			require.NoError(t, err)
+			expectedAccount := codes[manifest.AccountKey]
+			if tc.av >= actorstypes.Version8 {
+				var ok bool
+				manifestRoot, ok = actors.GetManifest(tc.av)
+				require.True(t, ok)
+				var mf manifest.Manifest
+				require.NoError(t, cst.Get(ctx, manifestRoot, &mf))
+				dataRoot = mf.Data
+				if tc.custom {
+					var data manifest.ManifestData
+					require.NoError(t, cst.Get(ctx, dataRoot, &data))
+					expectedAccount, err = abi.CidBuilder.Sum([]byte("historical account code"))
+					require.NoError(t, err)
+					for i := range data.Entries {
+						if data.Entries[i].Name == manifest.AccountKey {
+							data.Entries[i].Code = expectedAccount
+						}
+					}
+					dataRoot, err = cst.Put(ctx, &data)
+					require.NoError(t, err)
+				}
+			}
+			var tree *state.StateTree
+			if tc.stateVersion == types.StateTreeVersion6 {
+				tree, err = state.NewStateTreeV6(ctx, cst, builtintypes.ActorTypes{ActorsVersion: tc.recorded, Manifest: manifestRoot})
+			} else {
+				tree, err = state.NewStateTree(cst, tc.stateVersion)
+			}
+			require.NoError(t, err)
+			systemState, err := system.MakeState(adt.WrapStore(ctx, cst), tc.av, dataRoot)
+			require.NoError(t, err)
+			head, err := cst.Put(ctx, systemState.GetState())
+			require.NoError(t, err)
+			require.NoError(t, tree.SetActor(system.Address, &types.Actor{Code: systemState.Code(), Head: head, Balance: big.Zero()}))
+			root, err := tree.Flush(ctx)
+			require.NoError(t, err)
+			result, err := module.StateActorTypes(ctx, api.StateActorTypesOptions{StateRoot: &root}, types.EmptyTSK)
+			require.NoError(t, err)
+			require.Equal(t, tc.stateVersion, result.StateVersion)
+			require.Equal(t, tc.recorded, result.ActorsVersion)
+			require.Equal(t, dataRoot, result.ManifestData)
+			require.Equal(t, expectedAccount, result.Codes[manifest.AccountKey])
+			if tc.av >= actorstypes.Version8 && !tc.custom {
+				require.Equal(t, &manifestRoot, result.Manifest)
+			} else {
+				require.Nil(t, result.Manifest)
+			}
+
+			block := mock.MkBlock(nil, 0, 0)
+			block.ParentStateRoot = root
+			ts := mock.TipSet(block)
+			require.NoError(t, cs.PersistTipsets(ctx, []*types.TipSet{ts}))
+			byTipSet, err := module.StateActorTypes(ctx, api.StateActorTypesOptions{}, ts.Key())
+			require.NoError(t, err)
+			require.Equal(t, result, byTipSet)
+			byV2Root, err := v2.StateActorTypes(ctx, api.StateActorTypesOptions{StateRoot: &root}, types.TipSetSelector{})
+			require.NoError(t, err)
+			require.Equal(t, result, byV2Root)
+			byV2TipSet, err := v2.StateActorTypes(ctx, api.StateActorTypesOptions{}, types.TipSetSelectors.Key(ts.Key()))
+			require.NoError(t, err)
+			require.Equal(t, result, byV2TipSet)
+			if tc.stateVersion == types.StateTreeVersion6 {
+				decoded, err := stateAPI.StateReadState(ctx, system.Address, ts.Key())
+				if tc.recorded > uint64(actors.LatestVersion) {
+					require.ErrorContains(t, err, "unsupported actors version")
+				} else {
+					require.NoError(t, err)
+					require.Equal(t, systemState.GetState(), decoded.State)
+					require.Equal(t, systemState.Code(), decoded.Code)
+					require.Equal(t, manifest.SystemKey, decoded.Type)
+				}
+			}
+		})
+	}
+}
+
+// Conflicting inputs must be rejected before either state is read.
+func TestStateActorTypesRejectsConflictingInputs(t *testing.T) {
+	ctx := t.Context()
+	module := new(full.StateModule)
+	root := mock.MkBlock(nil, 0, 0).Cid()
+	options := api.StateActorTypesOptions{StateRoot: &root}
+	_, err := module.StateActorTypes(ctx, options, types.NewTipSetKey(root))
+	require.ErrorContains(t, err, "either a state root or a tipset")
+	v2 := new(full.StateModuleV2)
+	_, err = v2.StateActorTypes(ctx, options, types.TipSetSelectors.Latest)
+	require.ErrorContains(t, err, "either a state root or a tipset")
+	undefined := cid.Undef
+	_, err = module.StateActorTypes(ctx, api.StateActorTypesOptions{StateRoot: &undefined}, types.EmptyTSK)
+	require.ErrorContains(t, err, "state root must be defined")
 }
 
 // similar to chain/rand/rand_test.go

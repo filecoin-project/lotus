@@ -363,20 +363,20 @@ func printStateDiff(ctx context.Context, nv network.Version, newCid1, newCid2 ci
 	if sra.Info != srb.Info {
 		fmt.Println("state root infos do not match: ", sra.Info, srb.Info)
 	}
-	if sra.Actors != srb.Actors {
-		fmt.Println("state root actors do not match: ", sra.Actors, srb.Actors)
-		if err := printActorsDiff(ctx, cst, nv, sra.Actors, srb.Actors); err != nil {
-			return err
-		}
+	if sra.Actors == srb.Actors {
+		return nil
 	}
+	fmt.Println("state root actors do not match: ", sra.Actors, srb.Actors)
 
-	return nil
-}
-
-func printActorsDiff(ctx context.Context, cst *cbornode.BasicIpldStore, nv network.Version, a, b cid.Cid) error {
-	// actor diff, a b are a hamt
-
-	diffs, err := hamt.Diff(ctx, cst, cst, a, b, hamt.UseTreeBitWidth(builtin.DefaultHamtBitwidth))
+	treeA, err := state.LoadStateTree(cst, newCid1)
+	if err != nil {
+		return err
+	}
+	treeB, err := state.LoadStateTree(cst, newCid2)
+	if err != nil {
+		return err
+	}
+	diffs, err := hamt.Diff(ctx, cst, cst, sra.Actors, srb.Actors, hamt.UseTreeBitWidth(builtin.DefaultHamtBitwidth))
 	if err != nil {
 		return err
 	}
@@ -394,12 +394,12 @@ func printActorsDiff(ctx context.Context, cst *cbornode.BasicIpldStore, nv netwo
 		case hamt.Modify:
 			addr := must.One(keyParser(d.Key)).(address.Address)
 			color.Yellow("~ Modify %v", addr)
-			var aa, bb types.ActorV5
-
-			if err := aa.UnmarshalCBOR(bytes.NewReader(d.Before.Raw)); err != nil {
+			aa, err := treeA.GetActor(addr)
+			if err != nil {
 				return err
 			}
-			if err := bb.UnmarshalCBOR(bytes.NewReader(d.After.Raw)); err != nil {
+			bb, err := treeB.GetActor(addr)
+			if err != nil {
 				return err
 			}
 
@@ -412,7 +412,7 @@ func printActorsDiff(ctx context.Context, cst *cbornode.BasicIpldStore, nv netwo
 	return nil
 }
 
-func printActorDiff(ctx context.Context, cst *cbornode.BasicIpldStore, nv network.Version, addr address.Address, a, b types.ActorV5) error {
+func printActorDiff(ctx context.Context, cst *cbornode.BasicIpldStore, nv network.Version, addr address.Address, a, b *types.Actor) error {
 	if a.Code != b.Code {
 		fmt.Println("  Code: ", a.Code, b.Code)
 	}
@@ -774,9 +774,12 @@ func checkNv30Invariants(ctx context.Context, oldStateRootCid cid.Cid, newStateR
 		return xerrors.Errorf("failed to decode state root: %w", err)
 	}
 
-	actorCodeCids, err := actors.GetActorCodeIDs(actorstypes.Version20)
+	av, actorCodeCids, err := v6InvariantCodes(ctx, actorStore, newStateRoot)
 	if err != nil {
 		return err
+	}
+	if av != actorstypes.Version20 {
+		return xerrors.Errorf("expected actors v20 after migration, got v%d", av)
 	}
 	newActorTree, err := builtin.LoadTree(actorStore, newStateRoot.Actors)
 	if err != nil {

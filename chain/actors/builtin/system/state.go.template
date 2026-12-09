@@ -1,3 +1,4 @@
+{{- $hasManifest := and (ge .v 8) (lt .v 20) -}}
 package system
 
 import (
@@ -29,10 +30,10 @@ func load{{.v}}(store adt.Store, root cid.Cid) (State, error) {
 	return &out, nil
 }
 
-func make{{.v}}(store adt.Store{{if (ge .v 8)}}, builtinActors cid.Cid{{end}}) (State, error) {
+func make{{.v}}(store adt.Store{{if $hasManifest}}, builtinActors cid.Cid{{end}}) (State, error) {
 	out := state{{.v}}{store: store}
 	out.State = system{{.v}}.State{
-	{{if (ge .v 8)}}BuiltinActors: builtinActors,{{end}}
+	{{if $hasManifest}}BuiltinActors: builtinActors,{{end}}
 	}
 	return &out, nil
 }
@@ -47,16 +48,18 @@ func (s *state{{.v}}) GetState() interface{} {
 }
 
 func (s *state{{.v}}) GetBuiltinActors() cid.Cid {
-{{if (le .v 7)}}
-	return cid.Undef
-{{else}}
+{{if $hasManifest}}
 	return s.BuiltinActors
+{{else}}
+	return cid.Undef
 {{end}}
 }
 
 func (s *state{{.v}}) SetBuiltinActors(c cid.Cid) error {
 {{if (le .v 7)}}
 	return xerrors.New("cannot set manifest cid before v8")
+{{else if not $hasManifest}}
+	return fmt.Errorf("actors v%d store the builtin manifest in the state root", s.ActorVersion())
 {{else}}
 	s.BuiltinActors = c
 	return nil

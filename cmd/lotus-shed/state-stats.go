@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -26,7 +25,7 @@ import (
 	"github.com/filecoin-project/go-address"
 	"github.com/filecoin-project/go-state-types/abi"
 	gstactors "github.com/filecoin-project/go-state-types/actors"
-	"github.com/filecoin-project/go-state-types/network"
+	"github.com/filecoin-project/go-state-types/cbor"
 
 	"github.com/filecoin-project/lotus/api"
 	"github.com/filecoin-project/lotus/blockstore"
@@ -37,6 +36,7 @@ import (
 	"github.com/filecoin-project/lotus/chain/consensus"
 	"github.com/filecoin-project/lotus/chain/consensus/filcns"
 	proofsffi "github.com/filecoin-project/lotus/chain/proofs/ffi"
+	"github.com/filecoin-project/lotus/chain/state"
 	"github.com/filecoin-project/lotus/chain/stmgr"
 	"github.com/filecoin-project/lotus/chain/store"
 	"github.com/filecoin-project/lotus/chain/types"
@@ -59,8 +59,10 @@ type fieldItem struct {
 }
 
 type job struct {
-	c   cid.Cid
-	key string // prefix path for the region being recorded i.e. "/state/mineractor"
+	c           cid.Cid
+	key         string // prefix path for the region being recorded i.e. "/state/mineractor"
+	legacyActor *types.Actor
+	stateType   reflect.Type
 }
 type cidCall struct {
 	c    cid.Cid
@@ -441,16 +443,7 @@ var statSnapshotCmd = &cli.Command{
 				return err
 			}
 
-			return st.ForEach(func(_ address.Address, act *types.Actor) error {
-				actType := builtin.ActorNameByCode(act.Code)
-				actType = path.Base(actType) // strip away fil/<nv>
-				if actType == "<unknown>" {
-					actType = act.Code.String()
-				}
-				jobCh <- job{c: act.Head, key: fmt.Sprintf("/statetree/latest/%s", actType)}
-
-				return nil
-			})
+			return queueSnapshotActors(ctx, st, "/statetree/latest/", nil, jobCh)
 		}
 
 		worker := func(ctx context.Context, id int, jobCh chan job, resultCh chan result) error {
@@ -463,8 +456,9 @@ var statSnapshotCmd = &cli.Command{
 				}
 			}
 
+			registry := consensus.NewActorRegistry()
 			for job := range jobCh {
-				stats, err := collectSnapshotJobStats(ctx, job, dag, visit)
+				stats, err := collectSnapshotJobStats(ctx, job, dag, visit, registry)
 				if err != nil {
 					return err
 				}
@@ -556,19 +550,7 @@ var statSnapshotCmd = &cli.Command{
 							return err
 						}
 
-						err = st.ForEach(func(_ address.Address, act *types.Actor) error {
-							if churnActorCache.Visit(act.Head) {
-								actType := builtin.ActorNameByCode(act.Code)
-								actType = path.Base(actType) // strip away fil/<nv>
-								if actType == "<unknown>" {
-									actType = act.Code.String()
-								}
-								jobCh <- job{c: act.Head, key: fmt.Sprintf("/statetree/churn/%s", actType)}
-							}
-
-							return nil
-						})
-						if err != nil {
+						if err := queueSnapshotActors(ctx, st, "/statetree/churn/", churnActorCache, jobCh); err != nil {
 							return err
 						}
 					}
@@ -682,6 +664,16 @@ to reduce the number of decode operations performed by caching the decoded objec
 
 		log.Infow("tipset", "parentstate", ts.ParentState())
 
+		tree, err := h.sm.ParentState(ts)
+		if err != nil {
+			return err
+		}
+		decode, err := vm.ActorStateDecoderForTree(tree, consensus.NewActorRegistry)
+		if err != nil {
+			return err
+		}
+		_, v6 := tree.ActorTypes()
+
 		if len(addrs) == 0 && cctx.Bool("all") {
 			var err error
 			addrs, err = h.sm.ListAllActors(ctx, ts)
@@ -725,7 +717,7 @@ to reduce the number of decode operations performed by caching the decoded objec
 						}
 					}
 
-					actStats, err := collectStats(ctx, addr, actor, dag)
+					actStats, err := collectStats(ctx, addr, actor, dag, decode, v6)
 					if err != nil {
 						return err
 					}
@@ -784,9 +776,39 @@ to reduce the number of decode operations performed by caching the decoded objec
 	},
 }
 
-func collectSnapshotJobStats(ctx context.Context, in job, dag format.NodeGetter, visit func(c cid.Cid) bool) ([]result, error) {
-	// "state" and "churn" attempt further breakdown by actor type
-	if path.Dir(in.key) != "/statetree/latest" && path.Dir(in.key) != "/statetree/churn" {
+func queueSnapshotActors(ctx context.Context, st *state.StateTree, prefix string, seen *cid.Set, jobs chan<- job) error {
+	table, v6 := st.ActorTypes()
+	stateTypes := make(map[cid.Cid]reflect.Type)
+	if v6 && table.ActorsVersion >= uint64(gstactors.Version8) && table.ActorsVersion <= uint64(actors.LatestVersion) {
+		for _, entry := range builtin.MakeRegistryForManifest(gstactors.Version(table.ActorsVersion), st.ActorCodeIndex().ByName) {
+			if s := entry.State(); s != nil {
+				stateTypes[entry.Code()] = reflect.TypeOf(s).Elem()
+			}
+		}
+	}
+	return st.ForEach(func(_ address.Address, act *types.Actor) error {
+		if seen != nil && !seen.Visit(act.Head) {
+			return nil
+		}
+		name := act.Type
+		if name == "" {
+			name = act.Code.String()
+		}
+		j := job{c: act.Head, key: prefix + name, stateType: stateTypes[act.Code]}
+		if !v6 {
+			j.legacyActor = act
+		}
+		select {
+		case jobs <- j:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	})
+}
+
+func collectSnapshotJobStats(ctx context.Context, in job, dag format.NodeGetter, visit func(c cid.Cid) bool, registry *vm.ActorRegistry) ([]result, error) {
+	if in.legacyActor == nil && in.stateType == nil {
 		dsc := &dagStatCollector{
 			ds:   dag,
 			walk: carWalkFunc,
@@ -806,26 +828,15 @@ func collectSnapshotJobStats(ctx context.Context, in job, dag format.NodeGetter,
 	subjobs := make([]job, 0)
 	results := make([]result, 0)
 
-	// reconstruct actor for state parsing from key
-	av, err := gstactors.VersionForNetwork(network.Version20)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get actors version for network: %w", err)
+	var oif interface{}
+	if in.legacyActor != nil {
+		oif, err = vm.DumpActorState(registry, in.legacyActor, nd.RawData())
+	} else {
+		decoded := reflect.New(in.stateType).Interface().(cbor.Unmarshaler)
+		err = decoded.UnmarshalCBOR(bytes.NewReader(nd.RawData()))
+		oif = decoded
 	}
-	code, ok := actors.GetActorCodeID(av, path.Base(in.key))
-	if !ok { // try parsing key directly
-		code, err = cid.Parse(path.Base(in.key))
-		if err != nil {
-			log.Debugf("failing to parse actor string: %s", path.Base(in.key))
-		}
-	}
-
-	actor := types.ActorV5{Head: in.c, Code: code}
-	oif, err := vm.DumpActorState(consensus.NewTipSetExecutor(filcns.RewardFunc).NewActorRegistry(), &actor, nd.RawData())
-	if err != nil {
-		oif = nil
-	}
-	// Account actors return nil from DumpActorState as they have no state
-	if oif != nil {
+	if err == nil && oif != nil {
 		v := reflect.Indirect(reflect.ValueOf(oif))
 		for i := 0; i < v.NumField(); i++ {
 			varName := v.Type().Field(i).Name
@@ -871,7 +882,7 @@ func collectSnapshotJobStats(ctx context.Context, in job, dag format.NodeGetter,
 	return results, nil
 }
 
-func collectStats(ctx context.Context, addr address.Address, actor *types.Actor, dag format.NodeGetter) (actorStats, error) {
+func collectStats(ctx context.Context, addr address.Address, actor *types.Actor, dag format.NodeGetter, decode vm.ActorStateDecoder, v6 bool) (actorStats, error) {
 	log.Infow("actor", "addr", addr, "code", actor.Code, "name", builtin.ActorNameByCode(actor.Code))
 
 	nd, err := dag.Get(ctx, actor.Head)
@@ -879,20 +890,14 @@ func collectStats(ctx context.Context, addr address.Address, actor *types.Actor,
 		return actorStats{}, err
 	}
 
-	// When it comes to fvm / evm actors this method of inspecting fields will probably not work
-	// and we may only be able to collect stats for the top level object. We might be able to iterate
-	// over the top level fields for the actors and identify field that are CIDs, but unsure if we would
-	// be able to identify a field name.
-
-	oif, err := vm.DumpActorState(consensus.NewTipSetExecutor(filcns.RewardFunc).NewActorRegistry(), actor, nd.RawData())
-	if err != nil {
-		oif = nil
+	oif, err := decode(actor, nd.RawData())
+	if err != nil && v6 {
+		return actorStats{}, xerrors.Errorf("decoding actor %s: %w", addr, err)
 	}
 
 	fields := []fieldItem{}
 
-	// Account actors return nil from DumpActorState as they have no state
-	if oif != nil {
+	if err == nil && oif != nil {
 		v := reflect.Indirect(reflect.ValueOf(oif))
 		for i := 0; i < v.NumField(); i++ {
 			varName := v.Type().Field(i).Name

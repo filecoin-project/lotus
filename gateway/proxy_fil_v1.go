@@ -380,6 +380,22 @@ func (pv1 *reverseProxyV1) StateGetActor(ctx context.Context, actor address.Addr
 	return pv1.server.StateGetActor(ctx, actor, tsk)
 }
 
+func (pv1 *reverseProxyV1) StateActorTypes(ctx context.Context, options api.StateActorTypesOptions, tsk types.TipSetKey) (*api.ActorTypes, error) {
+	if err := options.Validate(tsk != types.EmptyTSK); err != nil {
+		return nil, err
+	}
+	if err := pv1.gateway.limit(ctx, stateRateLimitTokens); err != nil {
+		return nil, err
+	}
+	if options.StateRoot == nil {
+		if err := pv1.gateway.checkTipSetKey(ctx, tsk); err != nil {
+			return nil, err
+		}
+	}
+	// Explicit roots use direct block reads, as with ChainReadObj.
+	return pv1.server.StateActorTypes(ctx, options, tsk)
+}
+
 func (pv1 *reverseProxyV1) StateListMiners(ctx context.Context, tsk types.TipSetKey) ([]address.Address, error) {
 	if err := pv1.gateway.limit(ctx, stateRateLimitTokens); err != nil {
 		return nil, err

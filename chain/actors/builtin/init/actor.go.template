@@ -33,13 +33,8 @@ func Load(store adt.Store, act *types.Actor) (State, error) {
           return nil, xerrors.Errorf("actor code is not init: %s", name)
        }
 
-       switch av {
-            {{range .versions}}
-                {{if (ge . 8)}}
-                case actorstypes.Version{{.}}:
-                     return load{{.}}(store, act.Head)
-                 {{end}}
-            {{end}}
+       if av >= actorstypes.Version8 && av <= actorstypes.Version{{.latestVersion}} {
+           return LoadByVersion(store, av, act.Head)
        }
 	}
 
@@ -53,6 +48,19 @@ func Load(store adt.Store, act *types.Actor) (State, error) {
 	}
 
 	return nil, xerrors.Errorf("unknown actor code %s", act.Code)
+}
+
+// LoadByVersion opens init state using the actors version of a Wasm bundle.
+func LoadByVersion(store adt.Store, av actorstypes.Version, head cid.Cid) (State, error) {
+	switch av {
+{{range .versions}}
+    {{if (ge . 8)}}
+	case actorstypes.Version{{.}}:
+		return load{{.}}(store, head)
+    {{end}}
+{{end}}
+	}
+	return nil, xerrors.Errorf("unknown init actor version %d", av)
 }
 
 func MakeState(store adt.Store, av actorstypes.Version, networkName string) (State, error) {

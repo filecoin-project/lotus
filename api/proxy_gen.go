@@ -426,6 +426,8 @@ type FullNodeMethods struct {
 
 	StateActorManifestCID func(p0 context.Context, p1 abinetwork.Version) (cid.Cid, error) `perm:"read"`
 
+	StateActorTypes func(p0 context.Context, p1 StateActorTypesOptions, p2 types.TipSetKey) (*ActorTypes, error) `perm:"read"`
+
 	StateAllMinerFaults func(p0 context.Context, p1 abi.ChainEpoch, p2 types.TipSetKey) ([]*Fault, error) `perm:"read"`
 
 	StateCall func(p0 context.Context, p1 *types.Message, p2 types.TipSetKey) (*InvocResult, error) `perm:"read"`
@@ -771,6 +773,8 @@ type GatewayMethods struct {
 	NetVersion func(p0 context.Context) (string, error) ``
 
 	StateAccountKey func(p0 context.Context, p1 address.Address, p2 types.TipSetKey) (address.Address, error) ``
+
+	StateActorTypes func(p0 context.Context, p1 StateActorTypesOptions, p2 types.TipSetKey) (*ActorTypes, error) ``
 
 	StateCall func(p0 context.Context, p1 *types.Message, p2 types.TipSetKey) (*InvocResult, error) ``
 
@@ -3085,6 +3089,17 @@ func (s *FullNodeStub) StateActorManifestCID(p0 context.Context, p1 abinetwork.V
 	return *new(cid.Cid), ErrNotSupported
 }
 
+func (s *FullNodeStruct) StateActorTypes(p0 context.Context, p1 StateActorTypesOptions, p2 types.TipSetKey) (*ActorTypes, error) {
+	if s.Internal.StateActorTypes == nil {
+		return nil, ErrNotSupported
+	}
+	return s.Internal.StateActorTypes(p0, p1, p2)
+}
+
+func (s *FullNodeStub) StateActorTypes(p0 context.Context, p1 StateActorTypesOptions, p2 types.TipSetKey) (*ActorTypes, error) {
+	return nil, ErrNotSupported
+}
+
 func (s *FullNodeStruct) StateAllMinerFaults(p0 context.Context, p1 abi.ChainEpoch, p2 types.TipSetKey) ([]*Fault, error) {
 	if s.Internal.StateAllMinerFaults == nil {
 		return *new([]*Fault), ErrNotSupported
@@ -4920,6 +4935,17 @@ func (s *GatewayStruct) StateAccountKey(p0 context.Context, p1 address.Address, 
 
 func (s *GatewayStub) StateAccountKey(p0 context.Context, p1 address.Address, p2 types.TipSetKey) (address.Address, error) {
 	return *new(address.Address), ErrNotSupported
+}
+
+func (s *GatewayStruct) StateActorTypes(p0 context.Context, p1 StateActorTypesOptions, p2 types.TipSetKey) (*ActorTypes, error) {
+	if s.Internal.StateActorTypes == nil {
+		return nil, ErrNotSupported
+	}
+	return s.Internal.StateActorTypes(p0, p1, p2)
+}
+
+func (s *GatewayStub) StateActorTypes(p0 context.Context, p1 StateActorTypesOptions, p2 types.TipSetKey) (*ActorTypes, error) {
+	return nil, ErrNotSupported
 }
 
 func (s *GatewayStruct) StateCall(p0 context.Context, p1 *types.Message, p2 types.TipSetKey) (*InvocResult, error) {

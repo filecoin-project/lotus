@@ -1,9 +1,11 @@
 package stmgr
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 
 	"github.com/ipfs/go-cid"
@@ -18,6 +20,7 @@ import (
 	gstStore "github.com/filecoin-project/go-state-types/store"
 
 	"github.com/filecoin-project/lotus/api"
+	"github.com/filecoin-project/lotus/chain/actors"
 	init_ "github.com/filecoin-project/lotus/chain/actors/builtin/init"
 	"github.com/filecoin-project/lotus/chain/actors/builtin/system"
 	"github.com/filecoin-project/lotus/chain/actors/policy"
@@ -256,21 +259,91 @@ func (sm *StateManager) ListAllActors(ctx context.Context, ts *types.TipSet) ([]
 func GetManifestData(ctx context.Context, st *state.StateTree) (*manifest.ManifestData, error) {
 	wrapStore := gstStore.WrapStore(ctx, st.Store)
 
-	systemActor, err := st.GetActor(system.Address)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get system actor: %w", err)
+	var dataCID cid.Cid
+	if table, ok := st.ActorTypes(); ok {
+		var bundle manifest.Manifest
+		if err := wrapStore.Get(ctx, table.Manifest, &bundle); err != nil {
+			return nil, xerrors.Errorf("loading manifest %s: %w", table.Manifest, err)
+		}
+		dataCID = bundle.Data
+	} else {
+		systemActor, err := st.GetActor(system.Address)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get system actor: %w", err)
+		}
+		systemActorState, err := system.Load(wrapStore, systemActor)
+		if err != nil {
+			return nil, xerrors.Errorf("failed to load system actor state: %w", err)
+		}
+		dataCID = systemActorState.GetBuiltinActors()
 	}
-	systemActorState, err := system.Load(wrapStore, systemActor)
-	if err != nil {
-		return nil, xerrors.Errorf("failed to load system actor state: %w", err)
-	}
-
-	actorsManifestDataCid := systemActorState.GetBuiltinActors()
 
 	var mfData manifest.ManifestData
-	if err := wrapStore.Get(ctx, actorsManifestDataCid, &mfData); err != nil {
-		return nil, xerrors.Errorf("error fetching data: %w", err)
+	if err := wrapStore.Get(ctx, dataCID, &mfData); err != nil {
+		return nil, xerrors.Errorf("loading manifest data %s: %w", dataCID, err)
 	}
 
 	return &mfData, nil
+}
+
+// GetActorTypes reads bundle metadata from the supplied tree without inferring a network version.
+func GetActorTypes(ctx context.Context, st *state.StateTree) (*api.ActorTypes, error) {
+	out := &api.ActorTypes{StateVersion: st.Version()}
+	var dataCID cid.Cid
+	if table, ok := st.ActorTypes(); ok {
+		out.ActorsVersion = table.ActorsVersion
+		out.Manifest = &table.Manifest
+		out.Codes = maps.Clone(st.ActorCodeIndex().ByName)
+		var bundle manifest.Manifest
+		if err := st.Store.Get(ctx, table.Manifest, &bundle); err != nil {
+			return nil, xerrors.Errorf("loading manifest %s: %w", table.Manifest, err)
+		}
+		out.ManifestData = bundle.Data
+		return out, nil
+	}
+
+	actor, err := st.GetActor(system.Address)
+	if err != nil {
+		return nil, xerrors.Errorf("loading system actor: %w", err)
+	}
+	systemState, err := system.Load(gstStore.WrapStore(ctx, st.Store), actor)
+	if err != nil {
+		return nil, xerrors.Errorf("loading system actor state: %w", err)
+	}
+	av := systemState.ActorVersion()
+	out.ActorsVersion = uint64(av)
+	dataCID = systemState.GetBuiltinActors()
+	if !dataCID.Defined() {
+		codes, err := actors.GetActorCodeIDs(av)
+		if err != nil {
+			return nil, err
+		}
+		out.Codes = maps.Clone(codes)
+		return out, nil
+	}
+	out.ManifestData = dataCID
+	var data manifest.ManifestData
+	if err := st.Store.Get(ctx, dataCID, &data); err != nil {
+		return nil, xerrors.Errorf("loading manifest data %s: %w", dataCID, err)
+	}
+	index, err := data.Index()
+	if err != nil {
+		return nil, err
+	}
+	out.Codes = index.ByName
+	if registered, ok := actors.GetManifest(av); ok {
+		var encoded bytes.Buffer
+		bundle := manifest.Manifest{Version: 1, Data: dataCID}
+		if err := bundle.MarshalCBOR(&encoded); err != nil {
+			return nil, err
+		}
+		root, err := abi.CidBuilder.Sum(encoded.Bytes())
+		if err != nil {
+			return nil, err
+		}
+		if registered == root {
+			out.Manifest = &registered
+		}
+	}
+	return out, nil
 }

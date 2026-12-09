@@ -9,6 +9,7 @@ import (
 	"github.com/filecoin-project/go-address"
 	"github.com/filecoin-project/go-state-types/network"
 
+	"github.com/filecoin-project/lotus/api"
 	"github.com/filecoin-project/lotus/api/v2api"
 	"github.com/filecoin-project/lotus/chain/types"
 )
@@ -16,6 +17,7 @@ import (
 var _ StateModuleAPIv2 = (*StateModuleV2)(nil)
 
 type StateModuleAPIv2 interface {
+	StateActorTypes(context.Context, api.StateActorTypesOptions, types.TipSetSelector) (*api.ActorTypes, error)
 	StateRewardDistribution(context.Context, types.TipSetSelector) (*v2api.RewardDistribution, error)
 	StateGetActor(context.Context, address.Address, types.TipSetSelector) (*types.Actor, error)
 	StateGetID(context.Context, address.Address, types.TipSetSelector) (*address.Address, error)
@@ -39,6 +41,20 @@ func (s *StateModuleV2) StateGetActor(ctx context.Context, addr address.Address,
 		return nil, xerrors.Errorf("getting tipset: %w", err)
 	}
 	return s.State.StateGetActor(ctx, addr, ts.Key())
+}
+
+func (s *StateModuleV2) StateActorTypes(ctx context.Context, options api.StateActorTypesOptions, selector types.TipSetSelector) (*api.ActorTypes, error) {
+	if err := options.Validate(selector.Key != nil || selector.Height != nil || selector.Tag != nil); err != nil {
+		return nil, err
+	}
+	if options.StateRoot != nil {
+		return s.State.StateActorTypes(ctx, options, types.EmptyTSK)
+	}
+	ts, err := s.Chain.ChainGetTipSet(ctx, selector)
+	if err != nil {
+		return nil, xerrors.Errorf("getting tipset: %w", err)
+	}
+	return s.State.StateActorTypes(ctx, options, ts.Key())
 }
 
 func (s *StateModuleV2) StateGetID(ctx context.Context, addr address.Address, selector types.TipSetSelector) (*address.Address, error) {

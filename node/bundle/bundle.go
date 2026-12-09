@@ -8,12 +8,14 @@ import (
 
 	"github.com/ipfs/go-cid"
 	cbor "github.com/ipfs/go-ipld-cbor"
+	ipld "github.com/ipfs/go-ipld-format"
 	logging "github.com/ipfs/go-log/v2"
 	"github.com/ipld/go-car"
 	"golang.org/x/xerrors"
 
 	actorstypes "github.com/filecoin-project/go-state-types/actors"
 	"github.com/filecoin-project/go-state-types/builtin"
+	"github.com/filecoin-project/go-state-types/manifest"
 
 	"github.com/filecoin-project/lotus/blockstore"
 	"github.com/filecoin-project/lotus/build"
@@ -70,36 +72,60 @@ func LoadBundles(ctx context.Context, bs blockstore.Blockstore, versions ...acto
 			continue
 		}
 
-		var (
-			root cid.Cid
-			err  error
-		)
-		if path, ok := build.BundleOverrides[av]; ok {
-			root, err = LoadBundleFromFile(ctx, bs, path)
-		} else if embedded, ok := build.GetEmbeddedBuiltinActorsBundle(av, buildconstants.NetworkBundle); ok {
-			root, err = LoadBundle(ctx, bs, bytes.NewReader(embedded))
-		} else {
-			err = xerrors.Errorf("bundle for actors version v%d not found", av)
-		}
-
-		if err != nil {
+		if err := loadBundleForVersion(ctx, bs, av, manifestCid); err != nil {
 			return err
-		}
-
-		if root != manifestCid {
-			return xerrors.Errorf("expected manifest for actors version %d does not match actual: %s != %s", av, manifestCid, root)
 		}
 	}
 
 	return nil
 }
 
+func loadBundleForVersion(ctx context.Context, bs blockstore.Blockstore, av actorstypes.Version, expected cid.Cid) error {
+	var root cid.Cid
+	var err error
+	if path, ok := build.BundleOverrides[av]; ok {
+		root, err = LoadBundleFromFile(ctx, bs, path)
+	} else if embedded, ok := build.GetEmbeddedBuiltinActorsBundle(av, buildconstants.NetworkBundle); ok {
+		root, err = LoadBundle(ctx, bs, bytes.NewReader(embedded))
+	} else {
+		return xerrors.Errorf("bundle for actors version v%d not found", av)
+	}
+	if err != nil {
+		return err
+	}
+	if root != expected {
+		return xerrors.Errorf("expected manifest for actors version %d does not match actual: %s != %s", av, expected, root)
+	}
+	return nil
+}
+
 // LoadGenesisBundle loads the bundle for the actors version the genesis state is based on, if that's
 // a wasm bundle version (v8 or later).
-// Legacy genesis states (v0 to v7, identity-hashed code CIDs) and code CIDs unknown to this build are
-// left alone.
+// A V6 root identifies its exact bundle, even when a genesis CAR omits the Wasm blocks.
+// For older trees the system actor code identifies the bundle if it is known to this build.
 func LoadGenesisBundle(ctx context.Context, bs blockstore.Blockstore, genesis *types.BlockHeader) error {
-	st, err := state.LoadStateTree(cbor.NewCborStore(bs), genesis.ParentStateRoot)
+	cst := cbor.NewCborStore(bs)
+	var root types.StateRoot
+	if err := cst.Get(ctx, genesis.ParentStateRoot, &root); err == nil && root.Version == types.StateTreeVersion6 {
+		// Opening the tree would require a manifest that may still need to be installed.
+		var table builtin.ActorTypes
+		if err := cst.Get(ctx, root.Info, &table); err != nil {
+			return xerrors.Errorf("reading genesis ActorTypes %s: %w", root.Info, err)
+		}
+		if err := checkGenesisBundle(ctx, bs, table.Manifest); err == nil {
+			return nil
+		} else if !ipld.IsNotFound(err) {
+			return err
+		} else if installed, ok := actors.GetManifest(actorstypes.Version(table.ActorsVersion)); !ok || installed != table.Manifest {
+			return xerrors.Errorf("genesis requires manifest %s for actors v%d and no matching bundle is configured: %w", table.Manifest, table.ActorsVersion, err)
+		}
+		if err := loadBundleForVersion(ctx, bs, actorstypes.Version(table.ActorsVersion), table.Manifest); err != nil {
+			return err
+		}
+		return checkGenesisBundle(ctx, bs, table.Manifest)
+	}
+
+	st, err := state.LoadStateTree(cst, genesis.ParentStateRoot)
 	if err != nil {
 		return xerrors.Errorf("loading genesis state tree: %w", err)
 	}
@@ -114,6 +140,24 @@ func LoadGenesisBundle(ctx context.Context, bs blockstore.Blockstore, genesis *t
 	}
 	if err := LoadBundles(ctx, bs, av); err != nil {
 		return xerrors.Errorf("loading actors v%d bundle for genesis: %w", av, err)
+	}
+	return nil
+}
+
+// A genesis CAR can include the manifest and omit the Wasm it links to.
+func checkGenesisBundle(ctx context.Context, bs blockstore.Blockstore, root cid.Cid) error {
+	codes, err := manifest.LoadForStateTreeV6(ctx, cbor.NewCborStore(bs), root)
+	if err != nil {
+		return err
+	}
+	for code := range codes.ByCode {
+		has, err := bs.Has(ctx, code)
+		if err != nil {
+			return err
+		}
+		if !has {
+			return ipld.ErrNotFound{Cid: code}
+		}
 	}
 	return nil
 }

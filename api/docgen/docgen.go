@@ -79,6 +79,11 @@ func init() {
 	if err != nil {
 		panic(err)
 	}
+	addExample(api.StateActorTypesOptions{})
+	addExample(&api.ActorTypes{
+		StateVersion: types.StateTreeVersion6, ActorsVersion: 20,
+		ManifestData: c2, Manifest: &c, Codes: map[string]cid.Cid{"account": c2},
+	})
 
 	tsk := types.NewTipSetKey(c, c2)
 

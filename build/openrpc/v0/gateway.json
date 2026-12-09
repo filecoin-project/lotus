@@ -2443,7 +2443,8 @@
                                         },
                                         "Nonce": 42,
                                         "Balance": "0",
-                                        "DelegatedAddress": "f01234"
+                                        "DelegatedAddress": "f01234",
+                                        "Type": "string value"
                                     }
                                 },
                                 "GasCharges": [
@@ -2483,7 +2484,8 @@
                                                 },
                                                 "Nonce": 42,
                                                 "Balance": "0",
-                                                "DelegatedAddress": "f01234"
+                                                "DelegatedAddress": "f01234",
+                                                "Type": "string value"
                                             }
                                         },
                                         "GasCharges": [
@@ -2596,6 +2598,9 @@
                                                 "Nonce": {
                                                     "title": "number",
                                                     "type": "number"
+                                                },
+                                                "Type": {
+                                                    "type": "string"
                                                 }
                                             },
                                             "type": "object"
@@ -3082,7 +3087,8 @@
                             },
                             "Nonce": 42,
                             "Balance": "0",
-                            "DelegatedAddress": "f01234"
+                            "DelegatedAddress": "f01234",
+                            "Type": "string value"
                         }
                     ],
                     "additionalProperties": false,
@@ -3106,6 +3112,9 @@
                         "Nonce": {
                             "title": "number",
                             "type": "number"
+                        },
+                        "Type": {
+                            "type": "string"
                         }
                     },
                     "type": [
@@ -4897,7 +4906,8 @@
                                         },
                                         "Nonce": 42,
                                         "Balance": "0",
-                                        "DelegatedAddress": "f01234"
+                                        "DelegatedAddress": "f01234",
+                                        "Type": "string value"
                                     }
                                 },
                                 "GasCharges": [
@@ -4937,7 +4947,8 @@
                                                 },
                                                 "Nonce": 42,
                                                 "Balance": "0",
-                                                "DelegatedAddress": "f01234"
+                                                "DelegatedAddress": "f01234",
+                                                "Type": "string value"
                                             }
                                         },
                                         "GasCharges": [
@@ -5050,6 +5061,9 @@
                                                 "Nonce": {
                                                     "title": "number",
                                                     "type": "number"
+                                                },
+                                                "Type": {
+                                                    "type": "string"
                                                 }
                                             },
                                             "type": "object"
@@ -5768,7 +5782,7 @@
                     "examples": [
                         {
                             "Version": "string value",
-                            "APIVersion": 131840,
+                            "APIVersion": 132096,
                             "BlockDelay": 42,
                             "Agent": "string value"
                         }

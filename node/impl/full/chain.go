@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,10 +31,14 @@ import (
 	"github.com/filecoin-project/go-address"
 	"github.com/filecoin-project/go-f3/certs"
 	"github.com/filecoin-project/go-state-types/abi"
+	builtintypes "github.com/filecoin-project/go-state-types/builtin"
+	modernadt "github.com/filecoin-project/go-state-types/builtin/v8/util/adt"
+	"github.com/filecoin-project/go-state-types/manifest"
 	"github.com/filecoin-project/specs-actors/actors/util/adt"
 
 	"github.com/filecoin-project/lotus/api"
 	"github.com/filecoin-project/lotus/blockstore"
+	actoradt "github.com/filecoin-project/lotus/chain/actors/adt"
 	"github.com/filecoin-project/lotus/chain/actors/policy"
 	"github.com/filecoin-project/lotus/chain/lf3"
 	"github.com/filecoin-project/lotus/chain/stmgr"
@@ -453,11 +458,33 @@ func (s stringKey) Key() string {
 	return (string)(s)
 }
 
-// TODO: ActorUpgrade: this entire function is a problem (in theory) as we don't know the HAMT version.
-// In practice, hamt v0 should work "just fine" for reading.
+// HAMT traversal uses the default bitwidth, which is not encoded in the root.
 func resolveOnce(bs blockstore.Blockstore, tse stmgr.Executor) func(ctx context.Context, ds ipld.NodeGetter, nd ipld.Node, names []string) (*ipld.Link, []string, error) {
-	return func(ctx context.Context, ds ipld.NodeGetter, nd ipld.Node, names []string) (*ipld.Link, []string, error) {
+	var actorCodes *manifest.Index
+	var actorsVersion uint64
+	var resolve func(ctx context.Context, ds ipld.NodeGetter, nd ipld.Node, names []string) (*ipld.Link, []string, error)
+	resolve = func(ctx context.Context, ds ipld.NodeGetter, nd ipld.Node, names []string) (*ipld.Link, []string, error) {
 		store := adt.WrapStore(ctx, cbor.NewCborStore(bs))
+
+		// Bind @state resolution to the root whose actors link the path follows.
+		if names[0] == "1" && slices.Contains(names, "@state") {
+			var root types.StateRoot
+			if err := root.UnmarshalCBOR(bytes.NewReader(nd.RawData())); err == nil {
+				actorCodes = nil
+				if root.Version == types.StateTreeVersion6 {
+					var table builtintypes.ActorTypes
+					if err := store.Get(ctx, root.Info, &table); err != nil {
+						return nil, nil, xerrors.Errorf("loading ActorTypes for @state: %w", err)
+					}
+					var err error
+					actorCodes, err = manifest.LoadForStateTreeV6(ctx, store, table.Manifest)
+					if err != nil {
+						return nil, nil, err
+					}
+					actorsVersion = table.ActorsVersion
+				}
+			}
+		}
 
 		if strings.HasPrefix(names[0], "@Ha:") {
 			addr, err := address.NewFromString(names[0][4:])
@@ -491,14 +518,21 @@ func resolveOnce(bs blockstore.Blockstore, tse stmgr.Executor) func(ctx context.
 		}
 
 		if strings.HasPrefix(names[0], "@H:") {
+			var deferred cbg.Deferred
+			var found bool
+			var h actoradt.Map
 			h, err := adt.AsMap(store, nd.Cid())
+			if err == nil {
+				found, err = h.Get(stringKey(names[0][3:]), &deferred)
+			}
+			if err != nil {
+				h, err = modernadt.AsMap(store, nd.Cid(), builtintypes.DefaultHamtBitwidth)
+				if err == nil {
+					found, err = h.Get(stringKey(names[0][3:]), &deferred)
+				}
+			}
 			if err != nil {
 				return nil, nil, xerrors.Errorf("resolving hamt link: %w", err)
-			}
-
-			var deferred cbg.Deferred
-			if found, err := h.Get(stringKey(names[0][3:]), &deferred); err != nil {
-				return nil, nil, xerrors.Errorf("resolve hamt: %w", err)
 			} else if !found {
 				return nil, nil, xerrors.Errorf("resolve hamt: not found")
 			}
@@ -513,7 +547,16 @@ func resolveOnce(bs blockstore.Blockstore, tse stmgr.Executor) func(ctx context.
 				}, names[1:], nil
 			}
 
-			n, err := cbor.WrapObject(m, mh.SHA2_256, 32)
+			// Preserve actor bytes, including empty byte strings used for zero balances.
+			valueCID, err := (cid.Prefix{Version: 1, Codec: cid.DagCBOR, MhType: mh.SHA2_256, MhLength: 32}).Sum(deferred.Raw)
+			if err != nil {
+				return nil, nil, err
+			}
+			valueBlock, err := blocks.NewBlockWithCid(deferred.Raw, valueCID)
+			if err != nil {
+				return nil, nil, err
+			}
+			n, err := cbor.DecodeBlock(valueBlock)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -529,7 +572,7 @@ func resolveOnce(bs blockstore.Blockstore, tse stmgr.Executor) func(ctx context.
 				}, nil, nil
 			}
 
-			return resolveOnce(bs, tse)(ctx, ds, n, names[1:])
+			return resolve(ctx, ds, n, names[1:])
 		}
 
 		if strings.HasPrefix(names[0], "@A:") {
@@ -578,13 +621,34 @@ func resolveOnce(bs blockstore.Blockstore, tse stmgr.Executor) func(ctx context.
 				}, nil, nil
 			}
 
-			return resolveOnce(bs, tse)(ctx, ds, n, names[1:])
+			return resolve(ctx, ds, n, names[1:])
 		}
 
 		if names[0] == "@state" {
-			var act types.Actor
-			if err := act.UnmarshalCBOR(bytes.NewReader(nd.RawData())); err != nil {
+			record, err := types.DecodeActorRecord(nd.RawData())
+			if err != nil {
 				return nil, nil, xerrors.Errorf("unmarshalling actor struct for @state: %w", err)
+			}
+			var act *types.Actor
+			var decode vm.ActorStateDecoder
+			switch record := record.(type) {
+			case *types.ActorV4:
+				act = types.AsActorFromV5(types.AsActorV5(record), "")
+			case *types.ActorV5:
+				act = types.AsActorFromV5(record, "")
+			case *types.ActorV6:
+				if actorCodes == nil {
+					return nil, nil, xerrors.New("V6 @state requires a path through the state root's actors link")
+				}
+				code, ok := actorCodes.ByName[record.Type]
+				if !ok {
+					return nil, nil, xerrors.Errorf("actor type %q absent from state root manifest", record.Type)
+				}
+				act = types.AsActorFromV6(record, code)
+				decode, err = vm.ActorStateDecoderForManifest(actorsVersion, actorCodes.ByName)
+				if err != nil {
+					return nil, nil, err
+				}
 			}
 
 			head, err := ds.Get(ctx, act.Head)
@@ -592,7 +656,10 @@ func resolveOnce(bs blockstore.Blockstore, tse stmgr.Executor) func(ctx context.
 				return nil, nil, xerrors.Errorf("getting actor head for @state: %w", err)
 			}
 
-			m, err := vm.DumpActorState(tse.NewActorRegistry(), &act, head.RawData())
+			if decode == nil {
+				decode = tse.NewActorRegistry().DecodeState
+			}
+			m, err := decode(act, head.RawData())
 			if err != nil {
 				return nil, nil, err
 			}
@@ -626,11 +693,12 @@ func resolveOnce(bs blockstore.Blockstore, tse stmgr.Executor) func(ctx context.
 				}, nil, nil
 			}
 
-			return resolveOnce(bs, tse)(ctx, ds, n, names[1:])
+			return resolve(ctx, ds, n, names[1:])
 		}
 
 		return nd.ResolveLink(names)
 	}
+	return resolve
 }
 
 func (a *ChainAPI) ChainGetNode(ctx context.Context, p string) (*api.IpldObject, error) {

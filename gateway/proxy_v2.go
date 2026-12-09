@@ -92,6 +92,21 @@ func (pv2 *reverseProxyV2) StateGetActor(ctx context.Context, address address.Ad
 	return pv2.server.StateGetActor(ctx, address, selector)
 }
 
+func (pv2 *reverseProxyV2) StateActorTypes(ctx context.Context, options api.StateActorTypesOptions, selector types.TipSetSelector) (*api.ActorTypes, error) {
+	if err := options.Validate(selector.Key != nil || selector.Height != nil || selector.Tag != nil); err != nil {
+		return nil, err
+	}
+	if err := pv2.gateway.limit(ctx, stateRateLimitTokens); err != nil {
+		return nil, err
+	}
+	if options.StateRoot == nil {
+		if err := pv2.checkTipSetSelector(ctx, selector); err != nil {
+			return nil, err
+		}
+	}
+	return pv2.server.StateActorTypes(ctx, options, selector)
+}
+
 func (pv2 *reverseProxyV2) StateGetID(ctx context.Context, address address.Address, selector types.TipSetSelector) (*address.Address, error) {
 	if err := pv2.gateway.limit(ctx, stateRateLimitTokens); err != nil {
 		return nil, err

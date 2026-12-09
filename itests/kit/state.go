@@ -17,7 +17,6 @@ import (
 // AssertActorType verifies that the supplied address is an actor of the
 // specified type (as per its manifest key).
 func (f *TestFullNode) AssertActorType(ctx context.Context, addr address.Address, actorType string) {
-	// validate that an placeholder was created
 	act, err := f.StateGetActor(ctx, addr, types.EmptyTSK)
 	require.NoError(f.t, err)
 
@@ -30,8 +29,8 @@ func (f *TestFullNode) AssertActorType(ctx context.Context, addr address.Address
 	codecid, exists := actors.GetActorCodeID(av, actorType)
 	require.True(f.t, exists)
 
-	// check the code CID
 	require.Equal(f.t, codecid, act.Code)
+	require.Equal(f.t, actorType, act.Type)
 }
 
 func MustActor(ctx context.Context, t *testing.T, node api.FullNode, addr address.Address, tsk types.TipSetKey) *types.Actor {

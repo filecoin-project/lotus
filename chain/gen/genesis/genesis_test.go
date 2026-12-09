@@ -3,20 +3,50 @@ package genesis_test
 import (
 	"testing"
 
+	cbor "github.com/ipfs/go-ipld-cbor"
 	"github.com/stretchr/testify/require"
 
 	"github.com/filecoin-project/go-address"
 	"github.com/filecoin-project/go-state-types/abi"
+	actorstypes "github.com/filecoin-project/go-state-types/actors"
 	"github.com/filecoin-project/go-state-types/big"
+	system19 "github.com/filecoin-project/go-state-types/builtin/v19/system"
+	"github.com/filecoin-project/go-state-types/manifest"
 	"github.com/filecoin-project/go-state-types/network"
 
 	"github.com/filecoin-project/lotus/blockstore"
 	"github.com/filecoin-project/lotus/build/buildconstants"
+	"github.com/filecoin-project/lotus/chain/actors"
 	genesisbuilder "github.com/filecoin-project/lotus/chain/gen/genesis"
 	"github.com/filecoin-project/lotus/chain/types"
 	"github.com/filecoin-project/lotus/genesis"
 	_ "github.com/filecoin-project/lotus/lib/sigs/bls"
+	"github.com/filecoin-project/lotus/node/bundle"
 )
+
+// Genesis stores the manifest data link in f00 through v19 and an empty tuple at v20.
+func TestGenesisSystemActorState(t *testing.T) {
+	ctx := t.Context()
+	bs := blockstore.NewMemorySync()
+	cst := cbor.NewCborStore(bs)
+
+	require.NoError(t, bundle.LoadBundles(ctx, bs, actorstypes.Version19))
+	oldActor, err := genesisbuilder.SetupSystemActor(ctx, bs, actorstypes.Version19)
+	require.NoError(t, err)
+	var oldState system19.State
+	require.NoError(t, cst.Get(ctx, oldActor.Head, &oldState))
+	root, ok := actors.GetManifest(actorstypes.Version19)
+	require.True(t, ok)
+	var mf manifest.Manifest
+	require.NoError(t, cst.Get(ctx, root, &mf))
+	require.Equal(t, mf.Data, oldState.BuiltinActors)
+
+	newActor, err := genesisbuilder.SetupSystemActor(ctx, bs, actorstypes.Version20)
+	require.NoError(t, err)
+	stateBlock, err := bs.Get(ctx, newActor.Head)
+	require.NoError(t, err)
+	require.Equal(t, []byte{0x80}, stateBlock.RawData())
+}
 
 func TestInitialStateTreeFilplusRoot(t *testing.T) {
 	rootOwner, err := address.NewSecp256k1Address([]byte("filplus root"))

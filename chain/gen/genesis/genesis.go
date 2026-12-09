@@ -16,6 +16,7 @@ import (
 	"github.com/filecoin-project/go-state-types/abi"
 	actorstypes "github.com/filecoin-project/go-state-types/actors"
 	"github.com/filecoin-project/go-state-types/big"
+	builtintypes "github.com/filecoin-project/go-state-types/builtin"
 	"github.com/filecoin-project/go-state-types/crypto"
 	"github.com/filecoin-project/go-state-types/manifest"
 	"github.com/filecoin-project/go-state-types/network"
@@ -123,6 +124,17 @@ Genesis: {
 
 */
 
+func newGenesisStateTree(ctx context.Context, cst cbor.IpldStore, sv types.StateTreeVersion, av actorstypes.Version) (*state.StateTree, error) {
+	if sv != types.StateTreeVersion6 {
+		return state.NewStateTree(cst, sv)
+	}
+	manifestCID, ok := actors.GetManifest(av)
+	if !ok {
+		return nil, xerrors.Errorf("missing manifest for genesis actors v%d", av)
+	}
+	return state.NewStateTreeV6(ctx, cst, builtintypes.ActorTypes{ActorsVersion: uint64(av), Manifest: manifestCID})
+}
+
 func MakeInitialStateTree(ctx context.Context, bs bstore.Blockstore, template genesis.Template) (*state.StateTree, map[address.Address]address.Address, error) {
 	// Create empty state tree
 	cst := cbor.NewCborStore(bs)
@@ -132,11 +144,6 @@ func MakeInitialStateTree(ctx context.Context, bs bstore.Blockstore, template ge
 		return nil, nil, xerrors.Errorf("getting state tree version: %w", err)
 	}
 
-	state, err := state.NewStateTree(cst, sv)
-	if err != nil {
-		return nil, nil, xerrors.Errorf("making new state tree: %w", err)
-	}
-
 	av, err := actorstypes.VersionForNetwork(template.NetworkVersion)
 	if err != nil {
 		return nil, nil, xerrors.Errorf("getting network version: %w", err)
@@ -144,6 +151,11 @@ func MakeInitialStateTree(ctx context.Context, bs bstore.Blockstore, template ge
 
 	if err := bundle.LoadBundles(ctx, bs, av); err != nil {
 		return nil, nil, xerrors.Errorf("loading actors for genesis block: %w", err)
+	}
+
+	state, err := newGenesisStateTree(ctx, cst, sv, av)
+	if err != nil {
+		return nil, nil, xerrors.Errorf("making new state tree: %w", err)
 	}
 
 	var rewardSWA *genesis.Actor
