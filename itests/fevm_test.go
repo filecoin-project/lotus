@@ -555,8 +555,6 @@ func TestFEVMRecursiveActorCall(t *testing.T) {
 	}
 }
 
-// TestFEVMRecursiveActorCallEstimate
-
 // TestFEVMDeployWithValue deploys a contract while sending value to it
 func TestFEVMDeployWithValue(t *testing.T) {
 	ctx, cancel, client := kit.SetupFEVMTest(t)

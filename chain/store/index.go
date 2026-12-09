@@ -16,7 +16,7 @@ import (
 	"github.com/filecoin-project/lotus/lib/shardedmutex"
 )
 
-// DefaultChainIndexCacheSize no longer sets the maximum size, just the initial size of the map.
+// DefaultChainIndexCacheSize is the initial size of the chain index cache map.
 var DefaultChainIndexCacheSize = 1 << 15
 
 func init() {
