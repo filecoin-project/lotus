@@ -287,8 +287,8 @@ func DumpActorState(i *ActorRegistry, act *types.Actor, b []byte) (interface{}, 
 	return i.DecodeState(act, b)
 }
 
-func (r *ActorRegistry) DecodeState(act *types.Actor, b []byte) (interface{}, error) {
-	actInfo, ok := r.actors[act.Code]
+func (ar *ActorRegistry) DecodeState(act *types.Actor, b []byte) (interface{}, error) {
+	actInfo, ok := ar.actors[act.Code]
 	if !ok {
 		return nil, xerrors.Errorf("state type for actor %s not found", act.Code)
 	}

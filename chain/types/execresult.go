@@ -142,7 +142,7 @@ func (gt *GasTrace) MarshalJSON() ([]byte, error) {
 
 var lengthBufActorTrace = []byte{130}
 
-// The FFI trace uses a two-element tuple with a CID-bearing actor record.
+// MarshalCBOR writes the actor ID and V5 state, including the code CID, in the FFI trace format.
 func (t *ActorTrace) MarshalCBOR(w io.Writer) error {
 	if t == nil {
 		_, err := w.Write(cbg.CborNull)
