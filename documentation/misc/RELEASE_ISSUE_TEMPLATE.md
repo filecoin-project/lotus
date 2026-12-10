@@ -212,16 +212,16 @@
 
 #### Release blockers and backports for {{$target}}
 - [ ] All explicitly tracked items from `Dependencies for releases` have landed
-<!--  {{if $stable}}-->
-- [ ] Account for every unresolved `release/backport` item: included in this release, intentionally deferred and linked below, or no longer a blocker.
-   - Deferred items:
-<!--  {{end}}-->
 <!--  {{if and $stable $.NoRCRelease (not $.BaseTag)}}-->
-- [ ] No additional backport PR is needed because this no-RC release branch was created from `origin/master` after all included dependencies landed.
+- No additional backport PR is needed because this no-RC release branch was created from `origin/master` after all included dependencies landed.
    <!-- agent:
    - If a wanted change merges to `master` after the branch was cut and the release branch has no commits of its own yet, fast-forward the release branch to `origin/master` (`git push origin origin/master:refs/heads/release/vX.Y.Z`) instead of opening a backport PR. Check first with `git merge-base --is-ancestor origin/release/vX.Y.Z origin/master`; it must not need a force push.
    -->
 <!--  {{else if or $.BaseTag (ne $target "rc1")}}-->
+<!--  {{if $stable}}-->
+- [ ] Account for every unresolved `release/backport` item: included in this release, intentionally deferred and linked below, or no longer a blocker.
+   - Deferred items:
+<!--  {{end}}-->
 - [ ] Backported [everything with the "backport" label](https://github.com/filecoin-project/lotus/issues?q=label%3Arelease%2Fbackport+)
 - [ ] Create a PR with title `build: backport changes for {{$.Type}} v{{$.Tag}}{{$tagSuffix}}`
    - Link to PR:
