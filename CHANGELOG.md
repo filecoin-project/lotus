@@ -10,6 +10,101 @@
 > [!NOTE]
 > Don't edit this file in a feature, fix or other standard PR. Each release's section is [generated at release time](./CONTRIBUTING.md#release-notes) from the titles of the PRs it includes.
 
+# Node v1.39.2 / 2026-12-10
+
+This node-only patch release is recommended for all node operators, especially gateway and RPC providers. It turns on Ethereum RPC, actor events and the chain indexer by default, fixes ChainIndexer GC leaving tipsets without indexed events, and bounds nonce gaps on untrusted mpool pushes. Review the upgrade warnings before upgrading: some configurations need a change before Lotus will start.
+
+## ✨ Notable Changes
+
+- ⚠️ **Upgrade warning:** Ethereum RPC, Actor events and the chain indexer are on by default, and the index keeps 7 days of history (`ChainIndexer.GCRetentionEpochs = 20160`, was `0`). **If you set `ChainIndexer.EnableIndexer = true` yourself, Lotus won't start until you also set `GCRetentionEpochs`**; `0` keeps your existing history. **If you set `ChainIndexer.EnableIndexer = false`, Lotus won't start until you also set `Fevm.EnableEthRPC = false` and `Events.EnableActorEventsAPI = false`.** Move aside a stale `chainindex.db` from an earlier indexer run or the node exits at startup. See the [Chain Indexer Guide](https://github.com/filecoin-project/lotus/blob/master/documentation/en/chain-indexer-overview-for-operators.md). ([#13587](https://github.com/filecoin-project/lotus/pull/13587))
+- ⚠️ **Upgrade warning:** Lotus allows at most 4 concurrent libp2p connections per IPv4 address or IPv6 /56 (the libp2p default is 8). Operators running more than 4 nodes behind one public IP should list that IP or range in CIDR form (for example `203.0.113.7/32`; a bare IP stops Lotus from starting) in `Pubsub.IPColocationWhitelist`, which exempts it from this limit as well as from the gossipsub IP-colocation penalty. ([#14084](https://github.com/filecoin-project/lotus/pull/14084))
+- ⚠️ **Upgrade warning:** `ChainGetNode` now includes encoded block bytes in `RawData` (base64 in JSON). Objects generated during `@H`, `@A` and `@state` resolution are no longer persisted. Clients must consume `RawData` instead of fetching those synthetic CIDs through `ChainReadObj`. ([#13947](https://github.com/filecoin-project/lotus/pull/13947))
+- ⚠️ **Upgrade warning:** `-32002` errors now carry the epoch and reason in `data` as `{"epoch": N, "reason": "..."}`. `data` used to be the bare epoch, with the reason in a non-standard `meta` field that strict JSON-RPC clients rejected. `meta` is no longer sent. The error code and message text are unchanged. ([#14054](https://github.com/filecoin-project/lotus/pull/14054))
+- ⚠️ **Upgrade warning:** Messages pushed through `MpoolPushUntrusted`, `MpoolBatchPushUntrusted` or `EthSendRawTransactionUntrusted`, which is what the gateway serves `MpoolPush` and `eth_sendRawTransaction` with, are now rejected with an `unfulfilled nonce gap` error if their nonce is more than `MaxNonceGap` (4) ahead of the next expected nonce for the sender. Replacing a pending message by fee is refused with the same error while a gap sits before it. Out of order submission within that window still works. Clients that submit nonces further ahead, for example through a gateway load balanced across several nodes, need to submit in nonce order or retry once the earlier nonces land. ([#14031](https://github.com/filecoin-project/lotus/pull/14031))
+- Retry backoff now stops when the caller cancels its context. ([#14017](https://github.com/filecoin-project/lotus/pull/14017))
+- ChainIndexer GC no longer makes tipset indexing fail with "database is locked", which could leave a tipset without indexed events (`eth_getLogs` and `eth_getTransactionReceipt` returning "not found in index"). Existing gaps aren't repaired: nodes that have run with `GCRetentionEpochs` set should run `lotus index validate-backfill --backfill` over their retention window. On the gateway, `EthGetMessageCidByTransactionHash` now costs 3 rate-limit tokens (was 2). ([#14030](https://github.com/filecoin-project/lotus/pull/14030))
+
+## 📝 All Changes
+
+[Changes since v1.39.1](https://github.com/filecoin-project/lotus/compare/v1.39.1...v1.39.2)
+
+<details><summary>All PRs (39)</summary>
+
+**Features**
+
+- feat(config): enable ETH RPC, ChainIndexer, and Actor events by default ([#13587](https://github.com/filecoin-project/lotus/pull/13587))
+- feat(networking): tune libp2p connection limits ([#14084](https://github.com/filecoin-project/lotus/pull/14084))
+
+**Fixes**
+
+- fix(api)!: return ChainGetNode RawData without persisting derived blocks ([#13947](https://github.com/filecoin-project/lotus/pull/13947))
+- fix(api): stop waiting out retry backoff when a node API call is cancelled ([#14017](https://github.com/filecoin-project/lotus/pull/14017))
+- fix(api)!: put JSON-RPC -32002 epoch and reason in data ([#14054](https://github.com/filecoin-project/lotus/pull/14054))
+- fix(blockstore): prevent NetworkStore.Stop from hanging or panicking ([#13823](https://github.com/filecoin-project/lotus/pull/13823))
+- fix(chain): reject trailing bytes after gossiped message CBOR ([#14041](https://github.com/filecoin-project/lotus/pull/14041))
+- fix(chainindex): serialize index writes and batch GC ([#14030](https://github.com/filecoin-project/lotus/pull/14030))
+- fix(cli): enforce argument counts and print help on misuse ([#12814](https://github.com/filecoin-project/lotus/pull/12814))
+- fix(cli): escape control characters in state get-deal output ([#13930](https://github.com/filecoin-project/lotus/pull/13930))
+- fix(eth): reject raw transaction integer fields that overflow int64 ([#14029](https://github.com/filecoin-project/lotus/pull/14029))
+- fix(gateway): enforce lookback limits on the MinerGetBaseInfo round ([#14013](https://github.com/filecoin-project/lotus/pull/14013))
+- fix(gateway): enforce eth_feeHistory lookback for numeric newest blocks ([#14043](https://github.com/filecoin-project/lotus/pull/14043))
+- fix(gateway): release eth filters and subscriptions on websocket close ([#14047](https://github.com/filecoin-project/lotus/pull/14047))
+- fix(httpreader): close unsuccessful HTTP responses ([#14018](https://github.com/filecoin-project/lotus/pull/14018))
+- fix(lotus-wallet): verify full message signing bytes and support f4 senders ([#14045](https://github.com/filecoin-project/lotus/pull/14045))
+- fix(miner): sort proving check results by sector number ([#14057](https://github.com/filecoin-project/lotus/pull/14057))
+- fix(mpool)!: bound nonce gaps on untrusted mpool pushes ([#14031](https://github.com/filecoin-project/lotus/pull/14031))
+- fix(paych): reject vouchers the paych actor would refuse to redeem ([#14033](https://github.com/filecoin-project/lotus/pull/14033))
+- fix(rpcenc): release reader push ids after each stream request ([#14034](https://github.com/filecoin-project/lotus/pull/14034))
+- fix(stmgr): fail StateWaitMsg on a replaced message instead of waiting forever ([#14046](https://github.com/filecoin-project/lotus/pull/14046))
+- fix(sub): keep handling incoming blocks after unexpected validator data ([#13836](https://github.com/filecoin-project/lotus/pull/13836))
+- fix(vm): don't fail a message when its execution trace fails to decode ([#14063](https://github.com/filecoin-project/lotus/pull/14063))
+
+**Performance**
+
+- perf(networking): optimize libp2p stream handling for Hello and ChainExchange ([#14083](https://github.com/filecoin-project/lotus/pull/14083))
+- perf(stmgr): trace only the call in callInternal ([#14048](https://github.com/filecoin-project/lotus/pull/14048))
+
+**Chores and other**
+
+- chore(deps): update filecoin-ffi to v1.39.0 for Go 1.26.11+ and 1.27.4+ builds ([#14042](https://github.com/filecoin-project/lotus/pull/14042))
+- chore(release): copy v1.39.1 changelog back to master ([#14028](https://github.com/filecoin-project/lotus/pull/14028))
+- chore: remove @rvagg as a CODEOWNER ([#14038](https://github.com/filecoin-project/lotus/pull/14038))
+- ci(docker): authenticate filecoin-ffi release downloads in the Docker build ([#14037](https://github.com/filecoin-project/lotus/pull/14037))
+- ci: migrate Lotus test runners to RunsOn ([#14081](https://github.com/filecoin-project/lotus/pull/14081))
+- docs(oldpath): clarify path validation and CID extraction ([#14044](https://github.com/filecoin-project/lotus/pull/14044))
+- docs: correct a misplaced doc comment and two comment typos ([#14027](https://github.com/filecoin-project/lotus/pull/14027))
+- docs: correct malformed Sync API comments and two comment typos ([#14032](https://github.com/filecoin-project/lotus/pull/14032))
+- docs: correct stale developer docs and remove obsolete pages ([#14035](https://github.com/filecoin-project/lotus/pull/14035))
+- docs: correct two misleading lookback comments ([#14062](https://github.com/filecoin-project/lotus/pull/14062))
+- docs: expand agent context with stack edges and subsystem guides ([#14036](https://github.com/filecoin-project/lotus/pull/14036))
+- docs: fix stale comments in chain/store and fevm itest ([#14094](https://github.com/filecoin-project/lotus/pull/14094))
+- test(fevm): pin delegatecall canary stop depths per request ([#14064](https://github.com/filecoin-project/lotus/pull/14064))
+- test: fix mining race in contract invocation pending-cap check ([#14006](https://github.com/filecoin-project/lotus/pull/14006))
+
+</details>
+
+## 👨‍👩‍👧‍👦 Contributors
+
+| Contributor | Commits | Lines ± | Files Changed |
+|-------------|---------|---------|---------------|
+| Rod Vagg | 9 | +1435/-1659 | 74 |
+| Kaif | 10 | +736/-68 | 31 |
+| Mikel Cortes | 2 | +613/-22 | 14 |
+| Viraj Bhartiya | 3 | +243/-48 | 7 |
+| Amit Gaikwad | 1 | +134/-72 | 14 |
+| Steve Loeppky | 7 | +158/-14 | 16 |
+| zjubiology | 1 | +166/-5 | 2 |
+| beck | 1 | +96/-19 | 5 |
+| Amal Saidov | 1 | +55/-9 | 2 |
+| TEJA P C | 1 | +61/-0 | 2 |
+| piguagua | 1 | +42/-1 | 2 |
+| pengbanban | 1 | +39/-0 | 2 |
+| unixglo | 1 | +18/-18 | 7 |
+| zjuncal | 1 | +9/-9 | 3 |
+| zerozebrazone | 1 | +4/-3 | 1 |
+| haoshengzhen | 1 | +1/-3 | 2 |
+| pqhyl07 | 1 | +2/-2 | 2 |
+
 # Node and Miner v1.39.1 / 2026-11-12
 
 This Node and Miner patch release is recommended for all node operators and storage providers. It moves the FVM to wasmtime 48 LTS for performance and security improvements, fixes `CreateBackup` path containment, and makes Ethereum JSON-RPC quantity validation stricter. Review the upgrade warning before upgrading.
