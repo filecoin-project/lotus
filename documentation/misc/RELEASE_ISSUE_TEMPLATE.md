@@ -212,16 +212,16 @@
 
 #### Release blockers and backports for {{$target}}
 - [ ] All explicitly tracked items from `Dependencies for releases` have landed
-<!--  {{if $stable}}-->
-- [ ] Account for every unresolved `release/backport` item: included in this release, intentionally deferred and linked below, or no longer a blocker.
-   - Deferred items:
-<!--  {{end}}-->
 <!--  {{if and $stable $.NoRCRelease (not $.BaseTag)}}-->
-- [ ] No additional backport PR is needed because this no-RC release branch was created from `origin/master` after all included dependencies landed.
+- No additional backport PR is needed because this no-RC release branch was created from `origin/master` after all included dependencies landed.
    <!-- agent:
    - If a wanted change merges to `master` after the branch was cut and the release branch has no commits of its own yet, fast-forward the release branch to `origin/master` (`git push origin origin/master:refs/heads/release/vX.Y.Z`) instead of opening a backport PR. Check first with `git merge-base --is-ancestor origin/release/vX.Y.Z origin/master`; it must not need a force push.
    -->
 <!--  {{else if or $.BaseTag (ne $target "rc1")}}-->
+<!--  {{if $stable}}-->
+- [ ] Account for every unresolved `release/backport` item: included in this release, intentionally deferred and linked below, or no longer a blocker.
+   - Deferred items:
+<!--  {{end}}-->
 - [ ] Backported [everything with the "backport" label](https://github.com/filecoin-project/lotus/issues?q=label%3Arelease%2Fbackport+)
 - [ ] Create a PR with title `build: backport changes for {{$.Type}} v{{$.Tag}}{{$tagSuffix}}`
    - Link to PR:
@@ -292,7 +292,8 @@
       - Clearly wrong means a factual error in an entry, or a missing upgrade warning for a change that will break operators on upgrade. Fix these in the editorial commit, keep them short (what changed and the action to take), and say why in the PR description.
       - Everything else is a recommendation, not an edit. Give the release owner a list of what you'd add, drop or reword, each with why it matters to operators or downstream developers and the evidence for it (PR, code, or what you tested). Apply only what they approve.
       - To build that list, read the PRs in the full list (titles, descriptions and diffs). Flag PRs not marked as upgrade warnings that remove or rename commands, flags, APIs, config or metrics, change defaults, permissions or limits, raise the minimum Go version, or otherwise need operator action. Also flag titles that misdescribe what changed for users. Any new upgrade warning needs its author or a maintainer to confirm.
-      - Optionally, ask an independent reviewer, such as a separate agent session, to check the section against the PRs. It returns findings to the release owner as recommendations in the same form and doesn't edit the section. Check its claims against the code before repeating them.
+      - Check each upgrade warning's operator instructions against the code, not only whether a warning is missing. Every config key, value and format it names must parse, and following it must leave a node that starts: read the config types in `node/config/`, the startup checks in `node/builder*.go`, and the modules they wire (for example `node/modules/lp2p/`). Also look for existing configurations the change breaks that the warning doesn't mention, such as a setting turned off while a dependent setting now defaults on. Report a wrong or incomplete instruction to the release owner with the fix; once the author or a maintainer approves the wording, a maintainer updates the PR's `## Release note` block, you rerun with `--force` as above, and then redo the editorial commit.
+      - Optionally, ask an independent reviewer, such as a separate agent session, to check the section against the PRs and the code, including the instructions in existing upgrade warnings. It returns findings to the release owner as recommendations in the same form and doesn't edit the section. Check its claims against the code before repeating them.
       -->
    - [ ] After pushing CHANGELOG edits, check the draft GitHub release body. Every Release workflow run regenerates it from `CHANGELOG.md`, so fix the text there, not on GitHub.
       <!-- agent:
