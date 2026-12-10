@@ -12,6 +12,8 @@
 
 # Node v1.39.2 / 2026-12-10
 
+This node-only patch release is recommended for all node operators, especially gateway and RPC providers. It turns on Ethereum RPC, actor events and the chain indexer by default, fixes ChainIndexer GC leaving tipsets without indexed events, and bounds nonce gaps on untrusted mpool pushes. Review the upgrade warnings before upgrading: some configurations need a change before Lotus will start.
+
 ## ✨ Notable Changes
 
 - ⚠️ **Upgrade warning:** Ethereum RPC, Actor events and the chain indexer are on by default, and the index keeps 7 days of history (`ChainIndexer.GCRetentionEpochs = 20160`, was `0`). **If you set `ChainIndexer.EnableIndexer = true` yourself, Lotus won't start until you also set `GCRetentionEpochs`**; `0` keeps your existing history. **If you set `ChainIndexer.EnableIndexer = false`, Lotus won't start until you also set `Fevm.EnableEthRPC = false` and `Events.EnableActorEventsAPI = false`.** Move aside a stale `chainindex.db` from an earlier indexer run or the node exits at startup. See the [Chain Indexer Guide](https://github.com/filecoin-project/lotus/blob/master/documentation/en/chain-indexer-overview-for-operators.md). ([#13587](https://github.com/filecoin-project/lotus/pull/13587))
