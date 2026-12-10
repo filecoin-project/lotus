@@ -12,12 +12,10 @@
 
 # Node v1.39.2 / 2026-12-10
 
-This node-only patch release is recommended for all node operators, especially gateway and RPC providers. It turns on Ethereum RPC, actor events and the chain indexer by default, fixes ChainIndexer GC leaving tipsets without indexed events, and bounds nonce gaps on untrusted mpool pushes. Review the upgrade warnings before upgrading: some configurations need a change before Lotus will start.
-
 ## ✨ Notable Changes
 
-- ⚠️ **Upgrade warning:** Ethereum RPC, Actor events and the chain indexer are on by default, and the index keeps 7 days of history (`ChainIndexer.GCRetentionEpochs = 20160`, was `0`). **If you set `ChainIndexer.EnableIndexer = true` yourself, Lotus won't start until you also set `GCRetentionEpochs`**; `0` keeps your existing history. Move aside a stale `chainindex.db` from an earlier indexer run or the node exits at startup. See the [Chain Indexer Guide](https://github.com/filecoin-project/lotus/blob/master/documentation/en/chain-indexer-overview-for-operators.md). ([#13587](https://github.com/filecoin-project/lotus/pull/13587))
-- ⚠️ **Upgrade warning:** Lotus allows at most 4 concurrent libp2p connections per IPv4 address or IPv6 /56 (the libp2p default is 8). Operators running more than 4 nodes behind one public IP should list that IP or range in `Pubsub.IPColocationWhitelist`, which exempts it from this limit as well as from the gossipsub IP-colocation penalty. ([#14084](https://github.com/filecoin-project/lotus/pull/14084))
+- ⚠️ **Upgrade warning:** Ethereum RPC, Actor events and the chain indexer are on by default, and the index keeps 7 days of history (`ChainIndexer.GCRetentionEpochs = 20160`, was `0`). **If you set `ChainIndexer.EnableIndexer = true` yourself, Lotus won't start until you also set `GCRetentionEpochs`**; `0` keeps your existing history. **If you set `ChainIndexer.EnableIndexer = false`, Lotus won't start until you also set `Fevm.EnableEthRPC = false` and `Events.EnableActorEventsAPI = false`.** Move aside a stale `chainindex.db` from an earlier indexer run or the node exits at startup. See the [Chain Indexer Guide](https://github.com/filecoin-project/lotus/blob/master/documentation/en/chain-indexer-overview-for-operators.md). ([#13587](https://github.com/filecoin-project/lotus/pull/13587))
+- ⚠️ **Upgrade warning:** Lotus allows at most 4 concurrent libp2p connections per IPv4 address or IPv6 /56 (the libp2p default is 8). Operators running more than 4 nodes behind one public IP should list that IP or range in CIDR form (for example `203.0.113.7/32`; a bare IP stops Lotus from starting) in `Pubsub.IPColocationWhitelist`, which exempts it from this limit as well as from the gossipsub IP-colocation penalty. ([#14084](https://github.com/filecoin-project/lotus/pull/14084))
 - ⚠️ **Upgrade warning:** `ChainGetNode` now includes encoded block bytes in `RawData` (base64 in JSON). Objects generated during `@H`, `@A` and `@state` resolution are no longer persisted. Clients must consume `RawData` instead of fetching those synthetic CIDs through `ChainReadObj`. ([#13947](https://github.com/filecoin-project/lotus/pull/13947))
 - ⚠️ **Upgrade warning:** `-32002` errors now carry the epoch and reason in `data` as `{"epoch": N, "reason": "..."}`. `data` used to be the bare epoch, with the reason in a non-standard `meta` field that strict JSON-RPC clients rejected. `meta` is no longer sent. The error code and message text are unchanged. ([#14054](https://github.com/filecoin-project/lotus/pull/14054))
 - ⚠️ **Upgrade warning:** Messages pushed through `MpoolPushUntrusted`, `MpoolBatchPushUntrusted` or `EthSendRawTransactionUntrusted`, which is what the gateway serves `MpoolPush` and `eth_sendRawTransaction` with, are now rejected with an `unfulfilled nonce gap` error if their nonce is more than `MaxNonceGap` (4) ahead of the next expected nonce for the sender. Replacing a pending message by fee is refused with the same error while a gap sits before it. Out of order submission within that window still works. Clients that submit nonces further ahead, for example through a gateway load balanced across several nodes, need to submit in nonce order or retry once the earlier nonces land. ([#14031](https://github.com/filecoin-project/lotus/pull/14031))
@@ -92,8 +90,8 @@ This node-only patch release is recommended for all node operators, especially g
 | Mikel Cortes | 2 | +613/-22 | 14 |
 | Viraj Bhartiya | 3 | +243/-48 | 7 |
 | Amit Gaikwad | 1 | +134/-72 | 14 |
+| Steve Loeppky | 7 | +158/-14 | 16 |
 | zjubiology | 1 | +166/-5 | 2 |
-| Steve Loeppky | 5 | +153/-11 | 14 |
 | beck | 1 | +96/-19 | 5 |
 | Amal Saidov | 1 | +55/-9 | 2 |
 | TEJA P C | 1 | +61/-0 | 2 |
