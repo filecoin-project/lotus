@@ -18657,7 +18657,7 @@
         {
             "name": "Filecoin.StateChangedActors",
             "description": "```go\nfunc (s *FullNodeStruct) StateChangedActors(p0 context.Context, p1 cid.Cid, p2 cid.Cid) (map[string]types.Actor, error) {\n\tif s.Internal.StateChangedActors == nil {\n\t\treturn *new(map[string]types.Actor), ErrNotSupported\n\t}\n\treturn s.Internal.StateChangedActors(p0, p1, p2)\n}\n```",
-            "summary": "StateChangedActors returns all the actors whose states change between the two given state CIDs\nTODO: Should this take tipset keys instead?\n",
+            "summary": "StateChangedActors returns actors added or changed between two state roots.\nWhen both roots are from network version 30 or later, an actor is omitted\nif only its type's code CID changed.\n",
             "paramStructure": "by-position",
             "params": [
                 {

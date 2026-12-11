@@ -356,21 +356,18 @@ func (st *StateTree) ActorCodeIndex() *manifest.Index {
 }
 
 func (st *StateTree) SetActor(addr address.Address, act *types.Actor) error {
-	actor := *act
+	iaddr, err := st.LookupIDAddress(addr)
+	if err != nil {
+		return xerrors.Errorf("ID lookup failed: %w", err)
+	}
 	if st.version == types.StateTreeVersion6 {
 		name, ok := st.actorCodes.ByCode[act.Code]
 		if !ok {
 			return xerrors.Errorf("actor code %s absent from manifest %s", act.Code, st.actorTypes.Manifest)
 		}
-		actor.Type = name
+		act.Type = name
 	}
-	iaddr, err := st.LookupIDAddress(addr)
-	if err != nil {
-		return xerrors.Errorf("ID lookup failed: %w", err)
-	}
-	addr = iaddr
-
-	st.snaps.setActor(addr, &actor)
+	st.snaps.setActor(iaddr, act)
 	return nil
 }
 
@@ -397,7 +394,7 @@ func (st *StateTree) lookupInternalIDAddress(addr address.Address) (address.Addr
 
 func (st *StateTree) loadInitState(act *types.Actor) (binit.State, error) {
 	store := &AdtStore{st.Store}
-	if st.version != types.StateTreeVersion6 {
+	if st.version < types.StateTreeVersion6 {
 		return binit.Load(store, act)
 	}
 	if act.Code != st.actorCodes.ByName[manifest.InitKey] {
@@ -499,8 +496,9 @@ func (r *actorReader) UnmarshalCBOR(in io.Reader) error {
 		return xerrors.Errorf("unsupported state tree version: %d", r.tree.version)
 	}
 	if r.tree.version <= types.StateTreeVersion5 {
-		name := builtin.ActorNameByCode(r.actor.Code)
-		if name != "<unknown>" {
+		if name, _, ok := actors.GetActorMetaByCode(r.actor.Code); ok {
+			r.actor.Type = name
+		} else if name := builtin.ActorNameByCode(r.actor.Code); name != "<unknown>" {
 			r.actor.Type = actors.CanonicalName(name)
 		}
 	}

@@ -4298,8 +4298,9 @@ Response:
 ```
 
 ### StateChangedActors
-StateChangedActors returns all the actors whose states change between the two given state CIDs
-TODO: Should this take tipset keys instead?
+StateChangedActors returns actors added or changed between two state roots.
+When both roots are from network version 30 or later, an actor is omitted
+if only its type's code CID changed.
 
 
 Perms: read

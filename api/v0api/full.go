@@ -481,8 +481,9 @@ type FullNode interface {
 	StateLookupID(context.Context, address.Address, types.TipSetKey) (address.Address, error) //perm:read
 	// StateAccountKey returns the public key address of the given ID address
 	StateAccountKey(context.Context, address.Address, types.TipSetKey) (address.Address, error) //perm:read
-	// StateChangedActors returns all the actors whose states change between the two given state CIDs
-	// TODO: Should this take tipset keys instead?
+	// StateChangedActors returns actors added or changed between two state roots.
+	// When both roots are from network version 30 or later, an actor is omitted
+	// if only its type's code CID changed.
 	StateChangedActors(context.Context, cid.Cid, cid.Cid) (map[string]types.Actor, error) //perm:read
 	// StateGetReceipt returns the message receipt for the given message or for a
 	// matching gas-repriced replacing message

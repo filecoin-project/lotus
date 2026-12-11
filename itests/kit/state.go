@@ -17,6 +17,7 @@ import (
 // AssertActorType verifies that the supplied address is an actor of the
 // specified type (as per its manifest key).
 func (f *TestFullNode) AssertActorType(ctx context.Context, addr address.Address, actorType string) {
+	// Verify that the actor exists at the supplied address.
 	act, err := f.StateGetActor(ctx, addr, types.EmptyTSK)
 	require.NoError(f.t, err)
 
@@ -29,6 +30,7 @@ func (f *TestFullNode) AssertActorType(ctx context.Context, addr address.Address
 	codecid, exists := actors.GetActorCodeID(av, actorType)
 	require.True(f.t, exists)
 
+	// Check the code CID.
 	require.Equal(f.t, codecid, act.Code)
 	require.Equal(f.t, actorType, act.Type)
 }

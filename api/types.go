@@ -232,9 +232,14 @@ func (o StateActorTypesOptions) Validate(hasTipSet bool) error {
 
 // ActorTypes describes the builtin actor bundle used by one state tree.
 type ActorTypes struct {
-	StateVersion  types.StateTreeVersion
+	// StateVersion is the format version of the selected state tree.
+	StateVersion types.StateTreeVersion
+	// ActorsVersion is the major version of the builtin actors bundle.
 	ActorsVersion uint64
-	ManifestData  cid.Cid  // Undefined before actors v8.
-	Manifest      *cid.Cid `json:",omitempty"` // Omitted when the historical bundle root is unknown.
-	Codes         map[string]cid.Cid
+	// ManifestData is the CID of the block listing actor names and code CIDs. It is undefined before actors v8.
+	ManifestData cid.Cid
+	// Manifest is the CID of the bundle manifest root. It is omitted when the root is unknown for a historical state.
+	Manifest *cid.Cid `json:",omitempty"`
+	// Codes maps each builtin actor type name to its code CID in this state.
+	Codes map[string]cid.Cid
 }
