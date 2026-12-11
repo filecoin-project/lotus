@@ -28,10 +28,13 @@ type Runner struct {
 	runsOn string
 }
 
+// runsOnRunner selects on-demand instances. Spot interruptions make RunsOn
+// rerun the workflow after it finishes, and that rerun joins the PR's
+// concurrency group and cancels CI for any newer commit.
 func runsOnRunner(arch, size string, cpu, ramGiB int, families string) Runner {
 	return Runner{
 		labels: []string{"runs-on", "linux", arch, size},
-		runsOn: fmt.Sprintf("cpu=%d/ram=%d/family=%s/image=ubuntu24-full-%s/volume=64gb:gp3",
+		runsOn: fmt.Sprintf("cpu=%d/ram=%d/family=%s/image=ubuntu24-full-%s/volume=64gb:gp3/spot=false",
 			cpu, ramGiB, families, arch),
 	}
 }
