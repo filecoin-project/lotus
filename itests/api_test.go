@@ -1,6 +1,7 @@
 package itests
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	logging "github.com/ipfs/go-log/v2"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
+	"github.com/urfave/cli/v2"
 
 	"github.com/filecoin-project/go-address"
 	"github.com/filecoin-project/go-state-types/big"
@@ -21,6 +23,7 @@ import (
 	"github.com/filecoin-project/lotus/build"
 	"github.com/filecoin-project/lotus/build/buildconstants"
 	"github.com/filecoin-project/lotus/chain/types"
+	lcli "github.com/filecoin-project/lotus/cli"
 	cliutil "github.com/filecoin-project/lotus/cli/util"
 	"github.com/filecoin-project/lotus/itests/kit"
 )
@@ -192,6 +195,74 @@ func (ts *apiSuite) testLookupNotFoundError(t *testing.T) {
 	_, err = full.StateLookupID(ctx, addr, types.EmptyTSK)
 	require.Error(t, err)
 	require.True(t, errors.Is(err, &lapi.ErrActorNotFound{}))
+}
+
+func TestUnfundedWalletCLI(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+
+	previousNodeType := lapi.RunningNodeType
+	lapi.RunningNodeType = lapi.NodeFull
+	t.Cleanup(func() { lapi.RunningNodeType = previousNodeType })
+
+	full, _, ens := kit.EnsembleMinimal(t, kit.MockProofs(), kit.ThroughRPC())
+	ens.InterconnectAll().BeginMining(100 * time.Millisecond)
+	t.Setenv("FULLNODE_API_INFO", full.ListenURL)
+
+	run := func(args ...string) (string, error) {
+		var output bytes.Buffer
+		app := &cli.App{
+			Name:     "lotus",
+			Commands: []*cli.Command{lcli.WalletCmd, lcli.SendCmd},
+			Writer:   &output,
+			Metadata: map[string]interface{}{"traceContext": ctx},
+		}
+		err := app.RunContext(ctx, append([]string{"lotus"}, args...))
+		return strings.TrimSpace(output.String()), err
+	}
+
+	created, err := run("wallet", "new", "secp256k1")
+	require.NoError(t, err)
+	sender, err := address.NewFromString(created)
+	require.NoError(t, err)
+	funder, err := full.WalletDefaultAddress(ctx)
+	require.NoError(t, err)
+
+	t.Run("balance", func(t *testing.T) {
+		balance, err := run("wallet", "balance", sender.String())
+		require.NoError(t, err)
+		require.Regexp(t, `^0 FIL(\s|$)`, balance)
+	})
+
+	t.Run("send", func(t *testing.T) {
+		_, err := run("send", "--from", sender.String(), funder.String(), "1")
+		require.ErrorContains(t, err, sender.String())
+		require.ErrorContains(t, err, "send FIL to it before sending")
+		require.NotContains(t, err.Error(), "actor not found")
+	})
+
+	t.Run("send from default wallet", func(t *testing.T) {
+		require.NoError(t, full.WalletSetDefault(ctx, sender))
+		t.Cleanup(func() { require.NoError(t, full.WalletSetDefault(ctx, funder)) })
+
+		_, err := run("send", funder.String(), "1")
+		require.ErrorContains(t, err, sender.String())
+		require.ErrorContains(t, err, "send FIL to it before sending")
+	})
+
+	t.Run("funded wallet", func(t *testing.T) {
+		kit.SendFunds(ctx, t, full, sender, types.FromFil(2))
+		balance, err := run("wallet", "balance", sender.String())
+		require.NoError(t, err)
+		require.Equal(t, "2 FIL", balance)
+
+		output, err := run("send", "--from", sender.String(), funder.String(), "1")
+		require.NoError(t, err, "%s", output)
+		lines := strings.Split(output, "\n")
+		message, err := cid.Decode(lines[len(lines)-1])
+		require.NoError(t, err, "%s", output)
+		full.WaitMsg(ctx, message)
+	})
 }
 
 func (ts *apiSuite) testMining(t *testing.T) {
