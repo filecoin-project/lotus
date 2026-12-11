@@ -211,6 +211,7 @@ func RandomSchedule(lc fx.Lifecycle, mctx helpers.MetricsCtx, p RandomBeaconPara
 		return nil, xerrors.Errorf("failed to create beacon schedule: %w", err)
 	}
 
+	lc.Append(fx.StopHook(shd.Close))
 	return shd, nil
 }
 
