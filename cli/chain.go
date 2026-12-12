@@ -798,16 +798,14 @@ var ChainGetCmd = &cli.Command{
 
 		var cbu cbg.CBORUnmarshaler
 		switch t {
-		case "raw":
-			cbu = nil
+		case "raw", "actor":
+			// Raw output and versioned actor tuples are handled after reading the block.
 		case "block":
 			cbu = new(types.BlockHeader)
 		case "message":
 			cbu = new(types.Message)
 		case "smessage", "signedmessage":
 			cbu = new(types.SignedMessage)
-		case "actor":
-			cbu = new(types.Actor)
 		case "amt":
 			return handleAmt(ctx, api, obj)
 		case "hamt-epoch":
@@ -832,14 +830,19 @@ var ChainGetCmd = &cli.Command{
 		if err != nil {
 			return err
 		}
-
-		if cbu == nil {
+		switch t {
+		case "raw":
 			afmt.Printf("%x", raw)
 			return nil
-		}
-
-		if err := cbu.UnmarshalCBOR(bytes.NewReader(raw)); err != nil {
-			return fmt.Errorf("failed to unmarshal as %q", t)
+		case "actor":
+			cbu, err = types.DecodeActorRecord(raw)
+			if err != nil {
+				return xerrors.Errorf("decoding actor record: %w", err)
+			}
+		default:
+			if err := cbu.UnmarshalCBOR(bytes.NewReader(raw)); err != nil {
+				return fmt.Errorf("failed to unmarshal as %q", t)
+			}
 		}
 
 		b, err := json.MarshalIndent(cbu, "", "\t")

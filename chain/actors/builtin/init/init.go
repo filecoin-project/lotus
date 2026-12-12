@@ -35,47 +35,8 @@ func Load(store adt.Store, act *types.Actor) (State, error) {
 			return nil, xerrors.Errorf("actor code is not init: %s", name)
 		}
 
-		switch av {
-
-		case actorstypes.Version8:
-			return load8(store, act.Head)
-
-		case actorstypes.Version9:
-			return load9(store, act.Head)
-
-		case actorstypes.Version10:
-			return load10(store, act.Head)
-
-		case actorstypes.Version11:
-			return load11(store, act.Head)
-
-		case actorstypes.Version12:
-			return load12(store, act.Head)
-
-		case actorstypes.Version13:
-			return load13(store, act.Head)
-
-		case actorstypes.Version14:
-			return load14(store, act.Head)
-
-		case actorstypes.Version15:
-			return load15(store, act.Head)
-
-		case actorstypes.Version16:
-			return load16(store, act.Head)
-
-		case actorstypes.Version17:
-			return load17(store, act.Head)
-
-		case actorstypes.Version18:
-			return load18(store, act.Head)
-
-		case actorstypes.Version19:
-			return load19(store, act.Head)
-
-		case actorstypes.Version20:
-			return load20(store, act.Head)
-
+		if av >= actorstypes.Version8 && av <= actorstypes.Version20 {
+			return LoadByVersion(store, av, act.Head)
 		}
 	}
 
@@ -105,6 +66,53 @@ func Load(store adt.Store, act *types.Actor) (State, error) {
 	}
 
 	return nil, xerrors.Errorf("unknown actor code %s", act.Code)
+}
+
+// LoadByVersion opens init state using the actors version of a Wasm bundle.
+func LoadByVersion(store adt.Store, av actorstypes.Version, head cid.Cid) (State, error) {
+	switch av {
+
+	case actorstypes.Version8:
+		return load8(store, head)
+
+	case actorstypes.Version9:
+		return load9(store, head)
+
+	case actorstypes.Version10:
+		return load10(store, head)
+
+	case actorstypes.Version11:
+		return load11(store, head)
+
+	case actorstypes.Version12:
+		return load12(store, head)
+
+	case actorstypes.Version13:
+		return load13(store, head)
+
+	case actorstypes.Version14:
+		return load14(store, head)
+
+	case actorstypes.Version15:
+		return load15(store, head)
+
+	case actorstypes.Version16:
+		return load16(store, head)
+
+	case actorstypes.Version17:
+		return load17(store, head)
+
+	case actorstypes.Version18:
+		return load18(store, head)
+
+	case actorstypes.Version19:
+		return load19(store, head)
+
+	case actorstypes.Version20:
+		return load20(store, head)
+
+	}
+	return nil, xerrors.Errorf("unknown init actor version %d", av)
 }
 
 func MakeState(store adt.Store, av actorstypes.Version, networkName string) (State, error) {

@@ -4,22 +4,36 @@ import (
 	"context"
 	"testing"
 
+	blocks "github.com/ipfs/go-block-format"
+	"github.com/ipfs/go-cid"
+	"github.com/ipfs/go-datastore"
 	cbor "github.com/ipfs/go-ipld-cbor"
 	"github.com/stretchr/testify/require"
 
 	"github.com/filecoin-project/go-address"
+	"github.com/filecoin-project/go-state-types/abi"
 	actorstypes "github.com/filecoin-project/go-state-types/actors"
 	"github.com/filecoin-project/go-state-types/big"
 	builtintypes "github.com/filecoin-project/go-state-types/builtin"
 	nv29 "github.com/filecoin-project/go-state-types/builtin/v19/migration"
 	reward19 "github.com/filecoin-project/go-state-types/builtin/v19/reward"
+	"github.com/filecoin-project/go-state-types/manifest"
+	"github.com/filecoin-project/go-state-types/migration"
+	"github.com/filecoin-project/go-state-types/network"
 
+	"github.com/filecoin-project/lotus/blockstore"
 	"github.com/filecoin-project/lotus/build/buildconstants"
+	"github.com/filecoin-project/lotus/chain/actors"
 	"github.com/filecoin-project/lotus/chain/actors/adt"
 	"github.com/filecoin-project/lotus/chain/actors/builtin"
 	init_ "github.com/filecoin-project/lotus/chain/actors/builtin/init"
+	genesisbuilder "github.com/filecoin-project/lotus/chain/gen/genesis"
 	"github.com/filecoin-project/lotus/chain/state"
+	"github.com/filecoin-project/lotus/chain/stmgr"
+	"github.com/filecoin-project/lotus/chain/store"
 	"github.com/filecoin-project/lotus/chain/types"
+	"github.com/filecoin-project/lotus/genesis"
+	_ "github.com/filecoin-project/lotus/lib/sigs/bls"
 )
 
 func TestSolsticeRewardMigrationConfig(t *testing.T) {
@@ -297,4 +311,138 @@ func solsticeStateTree(
 		ids[addr] = id
 	}
 	return tree, ids
+}
+
+// The v20 upgrade must publish both migration outputs in a V6 root. Follow
+// each link independently to catch a swapped link or a carryover of V5's empty Info.
+func TestUpgradeActorsV20StateRoot(t *testing.T) {
+	ctx := t.Context()
+	bs := blockstore.NewMemorySync()
+	account := func(label string) genesis.Actor {
+		owner, err := address.NewSecp256k1Address([]byte(label))
+		require.NoError(t, err)
+		meta := genesis.AccountMeta{Owner: owner}
+		return genesis.Actor{Type: genesis.TAccount, Balance: big.Zero(), Meta: meta.ActorMeta()}
+	}
+	tree, _, err := genesisbuilder.MakeInitialStateTree(ctx, bs, genesis.Template{
+		NetworkVersion:   network.Version29,
+		NetworkName:      "v20-upgrade",
+		VerifregRootKey:  account("verifier"),
+		RemainderAccount: account("remainder"),
+	})
+	require.NoError(t, err)
+	input, err := tree.Flush(ctx)
+	require.NoError(t, err)
+
+	ds := datastore.NewMapDatastore()
+	cs := store.NewChainStore(bs, bs, ds, nil, nil)
+	t.Cleanup(func() { require.NoError(t, cs.Close()) })
+	sm, err := stmgr.NewStateManager(cs, nil, nil, nil, nil, ds, nil)
+	require.NoError(t, err)
+	output, err := UpgradeActorsV20(ctx, sm, migration.NewMemMigrationCache(), nil, input, 1, nil)
+	require.NoError(t, err)
+
+	cst := cbor.NewCborStore(bs)
+	var root types.StateRoot
+	require.NoError(t, cst.Get(ctx, output, &root))
+	require.Equal(t, types.StateTreeVersion6, root.Version)
+	var table builtintypes.ActorTypes
+	require.NoError(t, cst.Get(ctx, root.Info, &table))
+	expectedManifest, found := actors.GetManifest(actorstypes.Version20)
+	require.True(t, found)
+	require.Equal(t, builtintypes.ActorTypes{ActorsVersion: 20, Manifest: expectedManifest}, table)
+
+	migrated, err := builtintypes.LoadTree(adt.WrapStore(ctx, cst), root.Actors)
+	require.NoError(t, err)
+	system, found, err := migrated.GetActorV6(builtin.SystemActorAddr)
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Equal(t, manifest.SystemKey, system.Type)
+	head, err := bs.Get(ctx, system.Head)
+	require.NoError(t, err)
+	require.Equal(t, []byte{0x80}, head.RawData())
+
+	history, err := state.LoadStateTree(cst, input)
+	require.NoError(t, err)
+	require.Equal(t, types.StateTreeVersion5, history.Version())
+	oldSystem, err := history.GetActor(builtin.SystemActorAddr)
+	require.NoError(t, err)
+	require.NotEqual(t, system.Head, oldSystem.Head)
+}
+
+// The Lotus entry point must persist the new bundle metadata without rewriting
+// actor records, including when only the recorded actors version changes.
+func TestLiteMigrationV6(t *testing.T) {
+	ctx := t.Context()
+	bs := blockstore.NewMemorySync()
+	cst := cbor.NewCborStore(bs)
+	writeManifest := func(label string) (cid.Cid, cid.Cid) {
+		var data manifest.ManifestData
+		var accountCode cid.Cid
+		for _, name := range manifest.GetBuiltinActorsKeys(actorstypes.Version20) {
+			wasm := []byte(label + "/" + name)
+			code, err := abi.CidBuilder.WithCodec(cid.Raw).Sum(wasm)
+			require.NoError(t, err)
+			block, err := blocks.NewBlockWithCid(wasm, code)
+			require.NoError(t, err)
+			require.NoError(t, bs.Put(ctx, block))
+			data.Entries = append(data.Entries, manifest.ManifestEntry{Name: name, Code: code})
+			if name == manifest.AccountKey {
+				accountCode = code
+			}
+		}
+		dataRoot, err := cst.Put(ctx, &data)
+		require.NoError(t, err)
+		root, err := cst.Put(ctx, &manifest.Manifest{Version: 1, Data: dataRoot})
+		require.NoError(t, err)
+		return root, accountCode
+	}
+	inputManifest, inputCode := writeManifest("input")
+	changedManifest, changedCode := writeManifest("target")
+	tree, err := state.NewStateTreeV6(ctx, cst, builtintypes.ActorTypes{ActorsVersion: 20, Manifest: inputManifest})
+	require.NoError(t, err)
+	addr, err := address.NewIDAddress(101)
+	require.NoError(t, err)
+	head, err := cst.Put(ctx, &types.StateInfo0{})
+	require.NoError(t, err)
+	actor := types.Actor{Type: manifest.AccountKey, Code: inputCode, Head: head, Nonce: 7, Balance: big.NewInt(31)}
+	require.NoError(t, tree.SetActor(addr, &actor))
+	input, err := tree.Flush(ctx)
+	require.NoError(t, err)
+	var before types.StateRoot
+	require.NoError(t, cst.Get(ctx, input, &before))
+
+	for _, tc := range []struct {
+		name     string
+		manifest cid.Cid
+		code     cid.Cid
+	}{
+		{name: "changed bundle", manifest: changedManifest, code: changedCode},
+		{name: "reused bundle", manifest: inputManifest, code: inputCode},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			output, err := LiteMigration(ctx, bs, tc.manifest, input, actorstypes.Version20, actorstypes.Version(21), types.StateTreeVersion6, types.StateTreeVersion6)
+			require.NoError(t, err)
+			var after types.StateRoot
+			require.NoError(t, cst.Get(ctx, output, &after))
+			require.Equal(t, types.StateTreeVersion6, after.Version)
+			require.Equal(t, before.Actors, after.Actors)
+			require.NotEqual(t, before.Info, after.Info)
+			var table builtintypes.ActorTypes
+			require.NoError(t, cst.Get(ctx, after.Info, &table))
+			require.Equal(t, builtintypes.ActorTypes{ActorsVersion: 21, Manifest: tc.manifest}, table)
+			current, err := state.LoadStateTree(cst, output)
+			require.NoError(t, err)
+			actual, err := current.GetActor(addr)
+			require.NoError(t, err)
+			expected := actor
+			expected.Code = tc.code
+			require.Equal(t, expected, *actual)
+			history, err := state.LoadStateTree(cst, input)
+			require.NoError(t, err)
+			original, err := history.GetActor(addr)
+			require.NoError(t, err)
+			require.Equal(t, actor, *original)
+		})
+	}
 }

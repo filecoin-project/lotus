@@ -95,13 +95,16 @@ func MakeRegistry(av actorstypes.Version) []RegistryEntry {
 	if av < actorstypes.Version8 {
 		panic("expected version v8 and up only, use specs-actors for v0-7")
 	}
-	registry := make([]RegistryEntry, 0)
-
 	codeIDs, err := actors.GetActorCodeIDs(av)
 	if err != nil {
 		panic(err)
 	}
+	return MakeRegistryForManifest(av, codeIDs)
+}
 
+// MakeRegistryForManifest binds the Go actor types for av to the codes in one manifest.
+func MakeRegistryForManifest(av actorstypes.Version, codeIDs map[string]cid.Cid) []RegistryEntry {
+	registry := make([]RegistryEntry, 0)
     switch av {
         {{range .versions}}
             {{if (ge . 8)}}

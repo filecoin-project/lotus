@@ -210,6 +210,7 @@
   * [StateAccountKey](#StateAccountKey)
   * [StateActorCodeCIDs](#StateActorCodeCIDs)
   * [StateActorManifestCID](#StateActorManifestCID)
+  * [StateActorTypes](#StateActorTypes)
   * [StateAllMinerFaults](#StateAllMinerFaults)
   * [StateCall](#StateCall)
   * [StateChangedActors](#StateChangedActors)
@@ -363,7 +364,7 @@ Response:
 ```json
 {
   "Version": "string value",
-  "APIVersion": 131840,
+  "APIVersion": 132096,
   "BlockDelay": 42,
   "Agent": "string value"
 }
@@ -6526,7 +6527,8 @@ Inputs:
 Response: `"f01234"`
 
 ### StateActorCodeCIDs
-StateActorCodeCIDs returns the CIDs of all the builtin actors for the given network version
+StateActorCodeCIDs returns the CIDs of all the builtin actors for the given network version.
+Use StateActorTypes for the table installed in a particular state.
 
 
 Perms: read
@@ -6541,7 +6543,8 @@ Inputs:
 Response: `{}`
 
 ### StateActorManifestCID
-StateActorManifestCID returns the CID of the builtin actors manifest for the given network version
+StateActorManifestCID returns the CID of the builtin actors manifest for the given network version.
+Use StateActorTypes for the manifest installed in a particular state.
 
 
 Perms: read
@@ -6557,6 +6560,47 @@ Response:
 ```json
 {
   "/": "bafy2bzacea3wsdh6y3a36tb3skempjoxqpuyompjbmfeyf34fi3uy6uue42v4"
+}
+```
+
+### StateActorTypes
+StateActorTypes returns the builtin actor table for a state. With StateRoot set,
+tsk must be empty. Otherwise tsk selects its parent state, defaulting to head.
+
+
+Perms: read
+
+Inputs:
+```json
+[
+  {},
+  [
+    {
+      "/": "bafy2bzacea3wsdh6y3a36tb3skempjoxqpuyompjbmfeyf34fi3uy6uue42v4"
+    },
+    {
+      "/": "bafy2bzacebp3shtrn43k7g3unredz7fxn4gj533d3o43tqn2p2ipxxhrvchve"
+    }
+  ]
+]
+```
+
+Response:
+```json
+{
+  "StateVersion": 6,
+  "ActorsVersion": 20,
+  "ManifestData": {
+    "/": "bafy2bzacebp3shtrn43k7g3unredz7fxn4gj533d3o43tqn2p2ipxxhrvchve"
+  },
+  "Manifest": {
+    "/": "bafy2bzacea3wsdh6y3a36tb3skempjoxqpuyompjbmfeyf34fi3uy6uue42v4"
+  },
+  "Codes": {
+    "account": {
+      "/": "bafy2bzacebp3shtrn43k7g3unredz7fxn4gj533d3o43tqn2p2ipxxhrvchve"
+    }
+  }
 }
 ```
 
@@ -6698,7 +6742,8 @@ Response:
         },
         "Nonce": 42,
         "Balance": "0",
-        "DelegatedAddress": "f01234"
+        "DelegatedAddress": "f01234",
+        "Type": "string value"
       }
     },
     "GasCharges": [
@@ -6738,7 +6783,8 @@ Response:
             },
             "Nonce": 42,
             "Balance": "0",
-            "DelegatedAddress": "f01234"
+            "DelegatedAddress": "f01234",
+            "Type": "string value"
           }
         },
         "GasCharges": [
@@ -6784,8 +6830,9 @@ Response:
 ```
 
 ### StateChangedActors
-StateChangedActors returns all the actors whose states change between the two given state CIDs
-TODO: Should this take tipset keys instead?
+StateChangedActors returns actors added or changed between two state roots.
+When both roots are from network version 30 or later, an actor is omitted
+if only its type's code CID changed.
 
 
 Perms: read
@@ -6814,7 +6861,8 @@ Response:
     },
     "Nonce": 42,
     "Balance": "0",
-    "DelegatedAddress": "f01234"
+    "DelegatedAddress": "f01234",
+    "Type": "string value"
   }
 }
 ```
@@ -6984,7 +7032,8 @@ Response:
             },
             "Nonce": 42,
             "Balance": "0",
-            "DelegatedAddress": "f01234"
+            "DelegatedAddress": "f01234",
+            "Type": "string value"
           }
         },
         "GasCharges": [
@@ -7024,7 +7073,8 @@ Response:
                 },
                 "Nonce": 42,
                 "Balance": "0",
-                "DelegatedAddress": "f01234"
+                "DelegatedAddress": "f01234",
+                "Type": "string value"
               }
             },
             "GasCharges": [
@@ -7212,7 +7262,8 @@ Response:
   },
   "Nonce": 42,
   "Balance": "0",
-  "DelegatedAddress": "f01234"
+  "DelegatedAddress": "f01234",
+  "Type": "string value"
 }
 ```
 
@@ -8638,6 +8689,7 @@ Response:
   "Code": {
     "/": "bafy2bzacea3wsdh6y3a36tb3skempjoxqpuyompjbmfeyf34fi3uy6uue42v4"
   },
+  "Type": "string value",
   "State": {}
 }
 ```
@@ -8749,7 +8801,8 @@ Response:
         },
         "Nonce": 42,
         "Balance": "0",
-        "DelegatedAddress": "f01234"
+        "DelegatedAddress": "f01234",
+        "Type": "string value"
       }
     },
     "GasCharges": [
@@ -8789,7 +8842,8 @@ Response:
             },
             "Nonce": 42,
             "Balance": "0",
-            "DelegatedAddress": "f01234"
+            "DelegatedAddress": "f01234",
+            "Type": "string value"
           }
         },
         "GasCharges": [

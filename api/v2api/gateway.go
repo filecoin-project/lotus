@@ -8,6 +8,7 @@ import (
 	"github.com/filecoin-project/go-address"
 	"github.com/filecoin-project/go-jsonrpc"
 
+	"github.com/filecoin-project/lotus/api"
 	apitypes "github.com/filecoin-project/lotus/api/types"
 	"github.com/filecoin-project/lotus/chain/types"
 	"github.com/filecoin-project/lotus/chain/types/ethtypes"
@@ -17,6 +18,7 @@ type Gateway interface {
 	ChainGetTipSet(context.Context, types.TipSetSelector) (*types.TipSet, error)
 	ChainGetTipSetFinalityStatus(context.Context) (*types.FinalityStatus, error)
 	StateGetActor(context.Context, address.Address, types.TipSetSelector) (*types.Actor, error)
+	StateActorTypes(ctx context.Context, options api.StateActorTypesOptions, selector types.TipSetSelector) (*api.ActorTypes, error)
 	StateGetID(context.Context, address.Address, types.TipSetSelector) (*address.Address, error)
 	StateRewardDistribution(ctx context.Context, selector types.TipSetSelector) (*RewardDistribution, error)
 	EthAddressToFilecoinAddress(ctx context.Context, ethAddress ethtypes.EthAddress) (address.Address, error)

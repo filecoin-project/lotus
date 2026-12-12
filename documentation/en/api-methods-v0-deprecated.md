@@ -275,7 +275,7 @@ Response:
 ```json
 {
   "Version": "string value",
-  "APIVersion": 131840,
+  "APIVersion": 132096,
   "BlockDelay": 42,
   "Agent": "string value"
 }
@@ -4210,7 +4210,8 @@ Response:
         },
         "Nonce": 42,
         "Balance": "0",
-        "DelegatedAddress": "f01234"
+        "DelegatedAddress": "f01234",
+        "Type": "string value"
       }
     },
     "GasCharges": [
@@ -4250,7 +4251,8 @@ Response:
             },
             "Nonce": 42,
             "Balance": "0",
-            "DelegatedAddress": "f01234"
+            "DelegatedAddress": "f01234",
+            "Type": "string value"
           }
         },
         "GasCharges": [
@@ -4296,8 +4298,9 @@ Response:
 ```
 
 ### StateChangedActors
-StateChangedActors returns all the actors whose states change between the two given state CIDs
-TODO: Should this take tipset keys instead?
+StateChangedActors returns actors added or changed between two state roots.
+When both roots are from network version 30 or later, an actor is omitted
+if only its type's code CID changed.
 
 
 Perms: read
@@ -4326,7 +4329,8 @@ Response:
     },
     "Nonce": 42,
     "Balance": "0",
-    "DelegatedAddress": "f01234"
+    "DelegatedAddress": "f01234",
+    "Type": "string value"
   }
 }
 ```
@@ -4496,7 +4500,8 @@ Response:
             },
             "Nonce": 42,
             "Balance": "0",
-            "DelegatedAddress": "f01234"
+            "DelegatedAddress": "f01234",
+            "Type": "string value"
           }
         },
         "GasCharges": [
@@ -4536,7 +4541,8 @@ Response:
                 },
                 "Nonce": 42,
                 "Balance": "0",
-                "DelegatedAddress": "f01234"
+                "DelegatedAddress": "f01234",
+                "Type": "string value"
               }
             },
             "GasCharges": [
@@ -4671,7 +4677,8 @@ Response:
   },
   "Nonce": 42,
   "Balance": "0",
-  "DelegatedAddress": "f01234"
+  "DelegatedAddress": "f01234",
+  "Type": "string value"
 }
 ```
 
@@ -5884,6 +5891,7 @@ Response:
   "Code": {
     "/": "bafy2bzacea3wsdh6y3a36tb3skempjoxqpuyompjbmfeyf34fi3uy6uue42v4"
   },
+  "Type": "string value",
   "State": {}
 }
 ```
@@ -5995,7 +6003,8 @@ Response:
         },
         "Nonce": 42,
         "Balance": "0",
-        "DelegatedAddress": "f01234"
+        "DelegatedAddress": "f01234",
+        "Type": "string value"
       }
     },
     "GasCharges": [
@@ -6035,7 +6044,8 @@ Response:
             },
             "Nonce": 42,
             "Balance": "0",
-            "DelegatedAddress": "f01234"
+            "DelegatedAddress": "f01234",
+            "Type": "string value"
           }
         },
         "GasCharges": [

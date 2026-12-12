@@ -168,6 +168,48 @@ func TestGatewayAPIChainGetTipSetByHeight(t *testing.T) {
 	}
 }
 
+// An explicit root is a direct state lookup. It must be forwarded unchanged,
+// while conflicting tipset inputs are rejected before contacting the backend.
+func TestGatewayStateActorTypesRoot(t *testing.T) {
+	ctx := t.Context()
+	ctrl := gomock.NewController(t)
+	v1 := v1mocks.NewMockFullNode(ctrl)
+	v2 := v2mocks.NewMockFullNode(ctrl)
+	node := NewNode(v1, v2)
+	root := mock.MkBlock(nil, 0, 0).Cid()
+	options := api.StateActorTypesOptions{StateRoot: &root}
+	want := &api.ActorTypes{StateVersion: types.StateTreeVersion6, ActorsVersion: 20, Manifest: &root}
+	v1.EXPECT().StateActorTypes(ctx, options, types.EmptyTSK).Return(want, nil)
+	actual, err := node.V1ReverseProxy().StateActorTypes(ctx, options, types.EmptyTSK)
+	require.NoError(t, err)
+	require.Equal(t, want, actual)
+	v2.EXPECT().StateActorTypes(ctx, options, types.TipSetSelector{}).Return(want, nil)
+	actual, err = node.V2ReverseProxy().StateActorTypes(ctx, options, types.TipSetSelector{})
+	require.NoError(t, err)
+	require.Equal(t, want, actual)
+	_, err = node.V1ReverseProxy().StateActorTypes(ctx, options, types.NewTipSetKey(root))
+	require.ErrorContains(t, err, "either a state root or a tipset")
+	_, err = node.V2ReverseProxy().StateActorTypes(ctx, options, types.TipSetSelectors.Latest)
+	require.ErrorContains(t, err, "either a state root or a tipset")
+}
+
+// Tipset-based table queries must retain the gateway's historical lookback bound.
+func TestGatewayStateActorTypesLookback(t *testing.T) {
+	ctx := t.Context()
+	ctrl := gomock.NewController(t)
+	v1 := v1mocks.NewMockFullNode(ctrl)
+	v2 := v2mocks.NewMockFullNode(ctrl)
+	node := NewNode(v1, v2)
+	tipsets := generateTipSets(1, 0)
+	old := tipsets[1]
+	v1.EXPECT().ChainGetTipSet(ctx, old.Key()).Return(old, nil)
+	expectNetworkParams(v1, 0)
+	_, err := node.V1ReverseProxy().StateActorTypes(ctx, api.StateActorTypesOptions{}, old.Key())
+	require.Error(t, err)
+	_, err = node.V2ReverseProxy().StateActorTypes(ctx, api.StateActorTypesOptions{}, types.TipSetSelectors.Key(old.Key()))
+	require.Error(t, err)
+}
+
 func generateTipSets(h abi.ChainEpoch, genesisTimestamp uint64) []*types.TipSet {
 	targeth := h + 1 // add one for genesis block
 	tipsets := make([]*types.TipSet, 0, targeth)

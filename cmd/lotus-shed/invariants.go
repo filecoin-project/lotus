@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ipfs/go-cid"
+	cbor "github.com/ipfs/go-ipld-cbor"
 	"github.com/urfave/cli/v2"
 	"golang.org/x/xerrors"
 
@@ -28,6 +29,7 @@ import (
 	v20 "github.com/filecoin-project/go-state-types/builtin/v20"
 	v8 "github.com/filecoin-project/go-state-types/builtin/v8"
 	v9 "github.com/filecoin-project/go-state-types/builtin/v9"
+	"github.com/filecoin-project/go-state-types/manifest"
 
 	"github.com/filecoin-project/lotus/blockstore"
 	badgerbs "github.com/filecoin-project/lotus/blockstore/badger"
@@ -140,17 +142,6 @@ var invariantsCmd = &cli.Command{
 		nv := sm.GetNetworkVersion(ctx, abi.ChainEpoch(epoch))
 		fmt.Println("Network Version ", nv)
 
-		av, err := actorstypes.VersionForNetwork(nv)
-		if err != nil {
-			return err
-		}
-		fmt.Println("Actors Version ", av)
-
-		actorCodeCids, err := actors.GetActorCodeIDs(av)
-		if err != nil {
-			return err
-		}
-
 		actorStore := store.ActorStore(ctx, blockstore.NewTieredBstore(bs, blockstore.NewMemorySync()))
 
 		// Load the state root.
@@ -158,6 +149,25 @@ var invariantsCmd = &cli.Command{
 		if err := actorStore.Get(ctx, stateRootCid, &stateRoot); err != nil {
 			return xerrors.Errorf("failed to decode state root: %w", err)
 		}
+
+		var av actorstypes.Version
+		var actorCodeCids map[string]cid.Cid
+		if stateRoot.Version == types.StateTreeVersion6 {
+			av, actorCodeCids, err = v6InvariantCodes(ctx, actorStore, stateRoot)
+		} else {
+			av, err = actorstypes.VersionForNetwork(nv)
+			if err != nil {
+				return err
+			}
+			if av >= actorstypes.Version20 {
+				return xerrors.Errorf("expected a V6 state root for actors v%d, got %d", av, stateRoot.Version)
+			}
+			actorCodeCids, err = actors.GetActorCodeIDs(av)
+		}
+		if err != nil {
+			return err
+		}
+		fmt.Println("Actors Version ", av)
 
 		actorTree, err := builtin.LoadTree(actorStore, stateRoot.Actors)
 		if err != nil {
@@ -245,4 +255,23 @@ var invariantsCmd = &cli.Command{
 
 		return nil
 	},
+}
+
+func v6InvariantCodes(ctx context.Context, store cbor.IpldStore, root types.StateRoot) (actorstypes.Version, map[string]cid.Cid, error) {
+	if root.Version != types.StateTreeVersion6 {
+		return 0, nil, xerrors.Errorf("expected a V6 state root, got %d", root.Version)
+	}
+	var table builtin.ActorTypes
+	if err := store.Get(ctx, root.Info, &table); err != nil {
+		return 0, nil, xerrors.Errorf("loading ActorTypes %s: %w", root.Info, err)
+	}
+	av := actorstypes.Version(table.ActorsVersion)
+	if av < actorstypes.Version20 || uint64(av) != table.ActorsVersion {
+		return 0, nil, xerrors.Errorf("unsupported V6 actors version %d", table.ActorsVersion)
+	}
+	index, err := manifest.LoadForStateTreeV6(ctx, store, table.Manifest)
+	if err != nil {
+		return 0, nil, err
+	}
+	return av, index.ByName, nil
 }

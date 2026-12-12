@@ -169,6 +169,8 @@ func generateChainTypes() error {
 		types.MsgMeta{},
 		types.ActorV4{},
 		types.ActorV5{},
+		types.ActorV6{},
+		types.Actor{},
 		// types.MessageReceipt{}, // Custom serde to deal with versioning.
 		types.BlockMsg{},
 		types.ExpTipSet{},
@@ -179,7 +181,6 @@ func generateChainTypes() error {
 		types.EventEntry{},
 		// Tracing
 		types.GasTrace{},
-		types.ActorTrace{},
 		types.MessageTrace{},
 		types.ReturnTrace{},
 		types.TraceIpld{},

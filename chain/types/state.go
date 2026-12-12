@@ -15,10 +15,12 @@ const (
 	StateTreeVersion2
 	// StateTreeVersion3 corresponds to actors v4.
 	StateTreeVersion3
-	// StateTreeVersion4 corresponds to actors v5 and above.
+	// StateTreeVersion4 corresponds to actors v5 through v9.
 	StateTreeVersion4
-	// StateTreeVersion5 corresponds to actors v10 and above.
+	// StateTreeVersion5 corresponds to actors v10 through v19.
 	StateTreeVersion5
+	// StateTreeVersion6 stores actor type names and links ActorTypes from Info.
+	StateTreeVersion6
 )
 
 type StateRoot struct {
@@ -26,7 +28,7 @@ type StateRoot struct {
 	Version StateTreeVersion
 	// Actors tree. The structure depends on the state root version.
 	Actors cid.Cid
-	// Info. The structure depends on the state root version.
+	// Info links StateInfo0 in V1–V5 and the bundle's ActorTypes block in V6.
 	Info cid.Cid
 }
 

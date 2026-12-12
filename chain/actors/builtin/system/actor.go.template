@@ -55,7 +55,7 @@ func MakeState(store adt.Store, av actorstypes.Version, builtinActors cid.Cid) (
 	switch av {
 {{range .versions}}
 	case actorstypes.Version{{.}}:
-		return make{{.}}(store{{if (ge . 8)}}, builtinActors{{end}})
+		return make{{.}}(store{{if and (ge . 8) (lt . 20)}}, builtinActors{{end}})
 {{end}}
 }
 	return nil, xerrors.Errorf("unknown actor version %d", av)

@@ -592,8 +592,9 @@ type FullNode interface {
 	StateAccountKey(context.Context, address.Address, types.TipSetKey) (address.Address, error) //perm:read
 	// StateLookupRobustAddress returns the public key address of the given ID address for non-account addresses (multisig, miners etc)
 	StateLookupRobustAddress(context.Context, address.Address, types.TipSetKey) (address.Address, error) //perm:read
-	// StateChangedActors returns all the actors whose states change between the two given state CIDs
-	// TODO: Should this take tipset keys instead?
+	// StateChangedActors returns actors added or changed between two state roots.
+	// When both roots are from network version 30 or later, an actor is omitted
+	// if only its type's code CID changed.
 	StateChangedActors(context.Context, cid.Cid, cid.Cid) (map[string]types.Actor, error) //perm:read
 	// StateMinerSectorCount returns the number of sectors in a miner's sector set and proving set
 	StateMinerSectorCount(context.Context, address.Address, types.TipSetKey) (MinerSectors, error) //perm:read
@@ -662,10 +663,15 @@ type FullNode interface {
 	StateVMCirculatingSupplyInternal(context.Context, types.TipSetKey) (CirculatingSupply, error) //perm:read
 	// StateNetworkVersion returns the network version at the given tipset
 	StateNetworkVersion(context.Context, types.TipSetKey) (apitypes.NetworkVersion, error) //perm:read
-	// StateActorCodeCIDs returns the CIDs of all the builtin actors for the given network version
+	// StateActorCodeCIDs returns the CIDs of all the builtin actors for the given network version.
+	// Use StateActorTypes for the table installed in a particular state.
 	StateActorCodeCIDs(context.Context, abinetwork.Version) (map[string]cid.Cid, error) //perm:read
-	// StateActorManifestCID returns the CID of the builtin actors manifest for the given network version
+	// StateActorManifestCID returns the CID of the builtin actors manifest for the given network version.
+	// Use StateActorTypes for the manifest installed in a particular state.
 	StateActorManifestCID(context.Context, abinetwork.Version) (cid.Cid, error) //perm:read
+	// StateActorTypes returns the builtin actor table for a state. With StateRoot set,
+	// tsk must be empty. Otherwise tsk selects its parent state, defaulting to head.
+	StateActorTypes(ctx context.Context, options StateActorTypesOptions, tsk types.TipSetKey) (*ActorTypes, error) //perm:read
 
 	// StateGetRandomnessFromTickets is used to sample the chain for randomness.
 	StateGetRandomnessFromTickets(ctx context.Context, personalization crypto.DomainSeparationTag, randEpoch abi.ChainEpoch, entropy []byte, tsk types.TipSetKey) (abi.Randomness, error) //perm:read
@@ -1192,6 +1198,7 @@ type Message struct {
 type ActorState struct {
 	Balance types.BigInt
 	Code    cid.Cid
+	Type    string `json:",omitempty"`
 	State   interface{}
 }
 

@@ -24,11 +24,9 @@ func load20(store adt.Store, root cid.Cid) (State, error) {
 	return &out, nil
 }
 
-func make20(store adt.Store, builtinActors cid.Cid) (State, error) {
+func make20(store adt.Store) (State, error) {
 	out := state20{store: store}
-	out.State = system20.State{
-		BuiltinActors: builtinActors,
-	}
+	out.State = system20.State{}
 	return &out, nil
 }
 
@@ -43,14 +41,13 @@ func (s *state20) GetState() interface{} {
 
 func (s *state20) GetBuiltinActors() cid.Cid {
 
-	return s.BuiltinActors
+	return cid.Undef
 
 }
 
 func (s *state20) SetBuiltinActors(c cid.Cid) error {
 
-	s.BuiltinActors = c
-	return nil
+	return fmt.Errorf("actors v%d store the builtin manifest in the state root", s.ActorVersion())
 
 }
 

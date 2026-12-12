@@ -13,6 +13,7 @@ import (
 	"github.com/ipfs/go-cid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	cbg "github.com/whyrusleeping/cbor-gen"
 
 	"github.com/filecoin-project/go-state-types/abi"
 	"github.com/filecoin-project/go-state-types/big"
@@ -211,6 +212,33 @@ func TestChainGetMsg(t *testing.T) {
 	assert.NoError(t, err)
 
 	assert.Equal(t, *msg, out)
+}
+
+// Raw actor inspection must use the stored tuple, including historical records,
+// rather than the public actor's CBOR representation.
+func TestChainGetActorVersions(t *testing.T) {
+	head := mock.MkBlock(nil, 0, 0).Cid()
+	for _, tc := range []struct {
+		name   string
+		record cbg.CBORMarshaler
+	}{
+		{name: "v4", record: &types.ActorV4{Code: builtin.AccountActorCodeID, Head: head, Balance: big.Zero()}},
+		{name: "v5", record: &types.ActorV5{Code: builtin.AccountActorCodeID, Head: head, Balance: big.Zero()}},
+		{name: "v6", record: &types.ActorV6{Type: "account", Head: head, Balance: big.Zero()}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, mockAPI, output, done := NewMockAppWithFullAPI(t, WithCategory("chain", ChainGetCmd))
+			defer done()
+			var raw bytes.Buffer
+			require.NoError(t, tc.record.MarshalCBOR(&raw))
+			path := "/ipfs/" + head.String()
+			mockAPI.EXPECT().ChainGetNode(gomock.Any(), path).Return(&api.IpldObject{Cid: head, RawData: raw.Bytes()}, nil)
+			require.NoError(t, app.Run([]string{"chain", "get", "--as-type", "actor", path}))
+			expected, err := json.Marshal(tc.record)
+			require.NoError(t, err)
+			require.JSONEq(t, string(expected), output.String())
+		})
+	}
 }
 
 func TestSetHead(t *testing.T) {

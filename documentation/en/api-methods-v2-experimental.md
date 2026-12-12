@@ -54,6 +54,7 @@
   * [NetListening](#NetListening)
   * [NetVersion](#NetVersion)
 * [State](#State)
+  * [StateActorTypes](#StateActorTypes)
   * [StateGetActor](#StateGetActor)
   * [StateGetID](#StateGetID)
   * [StateRewardDistribution](#StateRewardDistribution)
@@ -1779,6 +1780,42 @@ These methods allow querying the blockchain state at any point in its history
 using flexible TipSet selection mechanisms.
 
 
+### StateActorTypes
+StateActorTypes returns the builtin actor table for the selected parent state.
+With options.StateRoot set, selector must be empty and that root is read directly.
+
+
+Perms: read
+
+Inputs:
+```json
+[
+  {},
+  {
+    "tag": "finalized"
+  }
+]
+```
+
+Response:
+```json
+{
+  "StateVersion": 6,
+  "ActorsVersion": 20,
+  "ManifestData": {
+    "/": "bafy2bzacebp3shtrn43k7g3unredz7fxn4gj533d3o43tqn2p2ipxxhrvchve"
+  },
+  "Manifest": {
+    "/": "bafy2bzacea3wsdh6y3a36tb3skempjoxqpuyompjbmfeyf34fi3uy6uue42v4"
+  },
+  "Codes": {
+    "account": {
+      "/": "bafy2bzacebp3shtrn43k7g3unredz7fxn4gj533d3o43tqn2p2ipxxhrvchve"
+    }
+  }
+}
+```
+
 ### StateGetActor
 StateGetActor retrieves the actor information for the specified address at the
 selected tipset.
@@ -1825,7 +1862,8 @@ Response:
   },
   "Nonce": 42,
   "Balance": "0",
-  "DelegatedAddress": "f01234"
+  "DelegatedAddress": "f01234",
+  "Type": "string value"
 }
 ```
 

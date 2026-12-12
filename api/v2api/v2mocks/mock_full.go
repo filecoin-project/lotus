@@ -15,6 +15,7 @@ import (
 	jsonrpc "github.com/filecoin-project/go-jsonrpc"
 	abi "github.com/filecoin-project/go-state-types/abi"
 
+	api "github.com/filecoin-project/lotus/api"
 	v2api "github.com/filecoin-project/lotus/api/v2api"
 	types "github.com/filecoin-project/lotus/chain/types"
 	ethtypes "github.com/filecoin-project/lotus/chain/types/ethtypes"
@@ -793,11 +794,26 @@ func (mr *MockFullNodeMockRecorder) NetVersion(arg0 interface{}) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "NetVersion", reflect.TypeOf((*MockFullNode)(nil).NetVersion), arg0)
 }
 
+// StateActorTypes mocks base method.
+func (m *MockFullNode) StateActorTypes(arg0 context.Context, arg1 api.StateActorTypesOptions, arg2 types.TipSetSelector) (*api.ActorTypes, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "StateActorTypes", arg0, arg1, arg2)
+	ret0, _ := ret[0].(*api.ActorTypes)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// StateActorTypes indicates an expected call of StateActorTypes.
+func (mr *MockFullNodeMockRecorder) StateActorTypes(arg0, arg1, arg2 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "StateActorTypes", reflect.TypeOf((*MockFullNode)(nil).StateActorTypes), arg0, arg1, arg2)
+}
+
 // StateGetActor mocks base method.
-func (m *MockFullNode) StateGetActor(arg0 context.Context, arg1 address.Address, arg2 types.TipSetSelector) (*types.ActorV5, error) {
+func (m *MockFullNode) StateGetActor(arg0 context.Context, arg1 address.Address, arg2 types.TipSetSelector) (*types.Actor, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "StateGetActor", arg0, arg1, arg2)
-	ret0, _ := ret[0].(*types.ActorV5)
+	ret0, _ := ret[0].(*types.Actor)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }

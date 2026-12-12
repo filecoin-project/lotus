@@ -48,6 +48,7 @@ import (
 )
 
 type StateModuleAPI interface {
+	StateActorTypes(context.Context, api.StateActorTypesOptions, types.TipSetKey) (*api.ActorTypes, error)
 	MsigGetAvailableBalance(ctx context.Context, addr address.Address, tsk types.TipSetKey) (types.BigInt, error)
 	MsigGetVested(ctx context.Context, addr address.Address, start types.TipSetKey, end types.TipSetKey) (types.BigInt, error)
 	MsigGetPending(ctx context.Context, addr address.Address, tsk types.TipSetKey) ([]*api.MsigTransaction, error)
@@ -519,7 +520,11 @@ func (a *StateAPI) StateReadState(ctx context.Context, actor address.Address, ts
 	if err != nil {
 		return nil, xerrors.Errorf("loading tipset %s: %w", tsk, err)
 	}
-	act, err := a.StateManager.LoadActor(ctx, actor, ts)
+	tree, err := a.StateManager.ParentState(ts)
+	if err != nil {
+		return nil, xerrors.Errorf("getting actor: %w", err)
+	}
+	act, err := tree.GetActor(actor)
 	if err != nil {
 		return nil, xerrors.Errorf("getting actor: %w", err)
 	}
@@ -529,7 +534,11 @@ func (a *StateAPI) StateReadState(ctx context.Context, actor address.Address, ts
 		return nil, xerrors.Errorf("getting actor head: %w", err)
 	}
 
-	oif, err := vm.DumpActorState(a.TsExec.NewActorRegistry(), act, blk.RawData())
+	decode, err := vm.ActorStateDecoderForTree(tree, a.TsExec.NewActorRegistry)
+	if err != nil {
+		return nil, err
+	}
+	oif, err := decode(act, blk.RawData())
 	if err != nil {
 		return nil, xerrors.Errorf("dumping actor state (a:%s): %w", actor, err)
 	}
@@ -537,6 +546,7 @@ func (a *StateAPI) StateReadState(ctx context.Context, actor address.Address, ts
 	return &api.ActorState{
 		Balance: act.Balance,
 		Code:    act.Code,
+		Type:    act.Type,
 		State:   oif,
 	}, nil
 }
@@ -1933,6 +1943,27 @@ func (a *StateAPI) StateActorCodeCIDs(ctx context.Context, nv network.Version) (
 	}
 
 	return cids, nil
+}
+
+func (m *StateModule) StateActorTypes(ctx context.Context, options api.StateActorTypesOptions, tsk types.TipSetKey) (*api.ActorTypes, error) {
+	if err := options.Validate(tsk != types.EmptyTSK); err != nil {
+		return nil, err
+	}
+	var root cid.Cid
+	if options.StateRoot != nil {
+		root = *options.StateRoot
+	} else {
+		ts, err := m.Chain.GetTipSetFromKey(ctx, tsk)
+		if err != nil {
+			return nil, xerrors.Errorf("loading tipset %s: %w", tsk, err)
+		}
+		root = ts.ParentState()
+	}
+	tree, err := state.LoadStateTree(m.Chain.ActorStore(ctx), root)
+	if err != nil {
+		return nil, xerrors.Errorf("loading state tree %s: %w", root, err)
+	}
+	return stmgr.GetActorTypes(ctx, tree)
 }
 
 func (a *StateAPI) StateActorManifestCID(ctx context.Context, nv network.Version) (cid.Cid, error) {

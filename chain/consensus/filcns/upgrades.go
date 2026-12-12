@@ -22,6 +22,7 @@ import (
 	"github.com/filecoin-project/go-state-types/abi"
 	actorstypes "github.com/filecoin-project/go-state-types/actors"
 	"github.com/filecoin-project/go-state-types/big"
+	builtintypes "github.com/filecoin-project/go-state-types/builtin"
 	nv18 "github.com/filecoin-project/go-state-types/builtin/v10/migration"
 	init11 "github.com/filecoin-project/go-state-types/builtin/v11/init"
 	nv19 "github.com/filecoin-project/go-state-types/builtin/v11/migration"
@@ -2202,7 +2203,7 @@ func buildUpgradeActorsV12MinerFix(oldBuggyMinerCID, newManifestCID cid.Cid) fun
 				return xerrors.Errorf("didn't find mapping for %s", actor.Code)
 			}
 
-			return actorsOut.SetActor(a, &types.ActorV5{
+			return actorsOut.SetActor(a, &types.Actor{
 				Code:             newCid,
 				Head:             actor.Head,
 				Nonce:            actor.Nonce,
@@ -2500,7 +2501,7 @@ func upgradeActorsV13VerifregFix(oldBuggyVerifregCID, newManifestCID cid.Cid) fu
 				return xerrors.Errorf("didn't find mapping for %s", actor.Code)
 			}
 
-			return actorsOut.SetActor(a, &types.ActorV5{
+			return actorsOut.SetActor(a, &types.Actor{
 				Code:             newCid,
 				Head:             actor.Head,
 				Nonce:            actor.Nonce,
@@ -3041,7 +3042,7 @@ func UpgradeActorsV16Fix(
 			return xerrors.Errorf("didn't find mapping for %s", actor.Code)
 		}
 
-		return actorsOut.SetActor(a, &types.ActorV5{
+		return actorsOut.SetActor(a, &types.Actor{
 			Code:             newCid,
 			Head:             actor.Head,
 			Nonce:            actor.Nonce,
@@ -3797,7 +3798,7 @@ func upgradeActorsV20Common(
 	}
 
 	// Perform the migration
-	newHamtRoot, err := nv30.MigrateStateTree(ctx, adtStore, manifest, stateRoot.Actors, epoch, config,
+	newHamtRoot, actorTypes, err := nv30.MigrateStateTree(ctx, adtStore, manifest, stateRoot.Actors, epoch, config,
 		migrationLogger{}, cache)
 	if err != nil {
 		return cid.Undef, xerrors.Errorf("upgrading to actors v20: %w", err)
@@ -3805,9 +3806,9 @@ func upgradeActorsV20Common(
 
 	// Persist the result.
 	newRoot, err := adtStore.Put(ctx, &types.StateRoot{
-		Version: types.StateTreeVersion5,
+		Version: types.StateTreeVersion6,
 		Actors:  newHamtRoot,
-		Info:    stateRoot.Info,
+		Info:    actorTypes,
 	})
 	if err != nil {
 		return cid.Undef, xerrors.Errorf("failed to persist new state root: %w", err)
@@ -3868,6 +3869,31 @@ func LiteMigration(ctx context.Context, bstore blockstore.Blockstore, newActorsM
 			oldStateTreeVersion,
 			stateRoot.Version,
 		)
+	}
+
+	if stateRoot.Version == types.StateTreeVersion6 {
+		if newStateTreeVersion != types.StateTreeVersion6 {
+			return cid.Undef, xerrors.Errorf("V6 code-only migration requires a V6 output, got %d", newStateTreeVersion)
+		}
+		actorsRoot, actorTypesRoot, err := migration.MigrateCodeOnly(ctx, store, stateRoot.Actors, stateRoot.Info, builtintypes.ActorTypes{
+			ActorsVersion: uint64(newAv),
+			Manifest:      newActorsManifestCid,
+		})
+		if err != nil {
+			return cid.Undef, xerrors.Errorf("migrating V6 actor codes: %w", err)
+		}
+		newRoot, err := store.Put(ctx, &types.StateRoot{
+			Version: types.StateTreeVersion6,
+			Actors:  actorsRoot,
+			Info:    actorTypesRoot,
+		})
+		if err != nil {
+			return cid.Undef, xerrors.Errorf("writing V6 state root: %w", err)
+		}
+		if err := vm.Copy(ctx, buf, bstore, newRoot); err != nil {
+			return cid.Undef, xerrors.Errorf("copying migrated tree: %w", err)
+		}
+		return newRoot, nil
 	}
 
 	st, err := state.LoadStateTree(store, root)

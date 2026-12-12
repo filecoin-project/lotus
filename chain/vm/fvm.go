@@ -32,6 +32,7 @@ import (
 	"github.com/filecoin-project/lotus/chain/actors"
 	"github.com/filecoin-project/lotus/chain/actors/adt"
 	"github.com/filecoin-project/lotus/chain/actors/aerrors"
+	"github.com/filecoin-project/lotus/chain/actors/builtin"
 	"github.com/filecoin-project/lotus/chain/actors/builtin/miner"
 	"github.com/filecoin-project/lotus/chain/actors/policy"
 	"github.com/filecoin-project/lotus/chain/rand"
@@ -248,6 +249,9 @@ type FVM struct {
 	fvm *ffi.FVM
 	nv  network.Version
 
+	// manifest resolves trace actor codes using the execution state root's bundle.
+	manifest *manifest.Index
+
 	// returnEvents specifies whether to parse and return events when applying messages.
 	returnEvents bool
 }
@@ -257,6 +261,7 @@ func defaultFVMOpts(ctx context.Context, opts *VMOpts) (*ffi.FVMOpts, error) {
 	if err != nil {
 		return nil, xerrors.Errorf("loading state tree: %w", err)
 	}
+	opts.Manifest = state.ActorCodeIndex()
 
 	circToReport, err := opts.CircSupplyCalc(ctx, opts.Epoch, state)
 	if err != nil {
@@ -302,6 +307,7 @@ func NewFVM(ctx context.Context, opts *VMOpts) (*FVM, error) {
 		fvm:          fvm,
 		nv:           opts.NetworkVersion,
 		returnEvents: opts.ReturnEvents,
+		manifest:     opts.Manifest,
 	}
 
 	return ret, nil
@@ -408,6 +414,7 @@ func NewDebugFVM(ctx context.Context, opts *VMOpts) (*FVM, error) {
 		fvm:          fvm,
 		nv:           opts.NetworkVersion,
 		returnEvents: opts.ReturnEvents,
+		manifest:     opts.Manifest,
 	}
 
 	return ret, nil
@@ -444,6 +451,8 @@ func (vm *FVM) buildApplyRet(cmsg types.ChainMsg, ret *ffi.ApplyRet, start time.
 		}
 	}
 
+	addActorNameToTrace(vm.manifest, et)
+
 	applyRet := &ApplyRet{
 		MessageReceipt: receipt,
 		ActorErr:       aerr,
@@ -471,6 +480,19 @@ func (vm *FVM) buildApplyRet(cmsg types.ChainMsg, ret *ffi.ApplyRet, start time.
 	}
 
 	return applyRet, nil
+}
+
+func addActorNameToTrace(index *manifest.Index, et types.ExecutionTrace) {
+	if actor := et.InvokedActor; actor != nil {
+		if index != nil {
+			actor.State.Type = index.ByCode[actor.State.Code]
+		} else if name := builtin.ActorNameByCode(actor.State.Code); name != "<unknown>" {
+			actor.State.Type = actors.CanonicalName(name)
+		}
+	}
+	for _, sb := range et.Subcalls {
+		addActorNameToTrace(index, sb)
+	}
 }
 
 func (vm *FVM) ApplyMessage(ctx context.Context, cmsg types.ChainMsg) (*ApplyRet, error) {

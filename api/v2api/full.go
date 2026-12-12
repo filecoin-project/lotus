@@ -9,6 +9,7 @@ import (
 	"github.com/filecoin-project/go-jsonrpc"
 	"github.com/filecoin-project/go-state-types/abi"
 
+	"github.com/filecoin-project/lotus/api"
 	"github.com/filecoin-project/lotus/chain/types"
 	"github.com/filecoin-project/lotus/chain/types/ethtypes"
 )
@@ -102,6 +103,9 @@ type FullNode interface {
 	//
 	// Experimental: This API is experimental and may change without notice.
 	StateGetActor(context.Context, address.Address, types.TipSetSelector) (*types.Actor, error) //perm:read
+	// StateActorTypes returns the builtin actor table for the selected parent state.
+	// With options.StateRoot set, selector must be empty and that root is read directly.
+	StateActorTypes(ctx context.Context, options api.StateActorTypesOptions, selector types.TipSetSelector) (*api.ActorTypes, error) //perm:read
 
 	// StateGetID retrieves the ID address for the specified address at the selected tipset.
 	//

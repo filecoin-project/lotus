@@ -12,9 +12,11 @@ import (
 	"github.com/filecoin-project/go-state-types/network"
 	builtin2 "github.com/filecoin-project/specs-actors/v2/actors/builtin"
 
-	"github.com/filecoin-project/lotus/build/buildconstants"
 	"github.com/filecoin-project/lotus/chain/types"
 )
+
+// The cache and snapshot fixtures store code CIDs directly, as V5 did.
+const cacheTestTreeVersion = types.StateTreeVersion5
 
 func BenchmarkStateTreeSet(b *testing.B) {
 	cst := cbor.NewMemCborStore()
@@ -45,12 +47,7 @@ func BenchmarkStateTreeSet(b *testing.B) {
 
 func BenchmarkStateTreeSetFlush(b *testing.B) {
 	cst := cbor.NewMemCborStore()
-	sv, err := VersionForNetwork(buildconstants.TestNetworkVersion)
-	if err != nil {
-		b.Fatal(err)
-	}
-
-	st, err := NewStateTree(cst, sv)
+	st, err := NewStateTree(cst, cacheTestTreeVersion)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -80,12 +77,7 @@ func BenchmarkStateTreeSetFlush(b *testing.B) {
 
 func TestResolveCache(t *testing.T) {
 	cst := cbor.NewMemCborStore()
-	sv, err := VersionForNetwork(buildconstants.TestNetworkVersion)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	st, err := NewStateTree(cst, sv)
+	st, err := NewStateTree(cst, cacheTestTreeVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,12 +174,7 @@ func TestResolveCache(t *testing.T) {
 
 func BenchmarkStateTree10kGetActor(b *testing.B) {
 	cst := cbor.NewMemCborStore()
-	sv, err := VersionForNetwork(buildconstants.TestNetworkVersion)
-	if err != nil {
-		b.Fatal(err)
-	}
-
-	st, err := NewStateTree(cst, sv)
+	st, err := NewStateTree(cst, cacheTestTreeVersion)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -229,12 +216,7 @@ func BenchmarkStateTree10kGetActor(b *testing.B) {
 
 func TestSetCache(t *testing.T) {
 	cst := cbor.NewMemCborStore()
-	sv, err := VersionForNetwork(buildconstants.TestNetworkVersion)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	st, err := NewStateTree(cst, sv)
+	st, err := NewStateTree(cst, cacheTestTreeVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,12 +254,7 @@ func TestSnapshots(t *testing.T) {
 	ctx := context.Background()
 	cst := cbor.NewMemCborStore()
 
-	sv, err := VersionForNetwork(buildconstants.TestNetworkVersion)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	st, err := NewStateTree(cst, sv)
+	st, err := NewStateTree(cst, cacheTestTreeVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
