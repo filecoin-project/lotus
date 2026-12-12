@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -15,7 +14,6 @@ import (
 
 	"github.com/filecoin-project/go-state-types/big"
 
-	"github.com/filecoin-project/lotus/api"
 	"github.com/filecoin-project/lotus/api/v1api"
 	"github.com/filecoin-project/lotus/build/buildconstants"
 	"github.com/filecoin-project/lotus/chain/types"
@@ -142,23 +140,6 @@ func infoCmdAct(cctx *cli.Context) error {
 
 	fmt.Println()
 
-	chs, err := fullapi.PaychList(ctx)
-	if err != nil {
-		// Check if the error is because payment channel manager is disabled
-		if errors.Is(err, api.ErrPaymentChannelDisabled) {
-			fmt.Printf("Payment Channels: disabled (EnablePaymentChannelManager is set to false)\n")
-		} else {
-			return err
-		}
-	} else {
-		switch {
-		case len(chs) == 1:
-			fmt.Printf("Payment Channels: %v channel\n", len(chs))
-		default:
-			fmt.Printf("Payment Channels: %v channels\n", len(chs))
-		}
-	}
-	fmt.Println()
 	tw := tabwriter.NewWriter(os.Stdout, 6, 6, 2, ' ', 0)
 
 	s, err := fullapi.NetBandwidthStats(ctx)

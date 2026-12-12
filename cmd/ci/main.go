@@ -326,7 +326,6 @@ func getPackages(testGroupName string) []string {
 			createPackagePath("lib", "..."),
 			createPackagePath("metrics", "..."),
 			createPackagePath("miner", "..."),
-			createPackagePath("paychmgr", "..."),
 			createPackagePath("scripts", "..."),
 			createPackagePath("system", "..."),
 			createPackagePath("tools", "..."),
