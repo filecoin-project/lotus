@@ -905,11 +905,14 @@ func GetDefaultAggregationProof() abi.RegisteredAggregationProof {
 }
 
 func GetSectorMaxLifetime(proof abi.RegisteredSealProof, nwVer network.Version) abi.ChainEpoch {
-	if nwVer <= network.Version10 {
+	switch {
+	case nwVer <= network.Version10:
 		return builtin4.SealProofPoliciesV0[proof].SectorMaxLifetime
+	case nwVer < network.Version30:
+		return builtin.SealProofPoliciesV11[proof].SectorMaxLifetime
+	default:
+		return builtin.SealProofPoliciesV30[proof].SectorMaxLifetime
 	}
-
-	return builtin.SealProofPoliciesV11[proof].SectorMaxLifetime
 }
 
 func GetAddressedSectorsMax(nwVer network.Version) (int, error) {
