@@ -81,8 +81,7 @@ func (m MemBlockstore) Put(ctx context.Context, b blocks.Block) error {
 	return nil
 }
 
-// PutMany puts a slice of blocks at the same time using batching
-// capabilities of the underlying datastore whenever possible.
+// PutMany stores the blocks in memory by calling Put for each block.
 func (m MemBlockstore) PutMany(ctx context.Context, bs []blocks.Block) error {
 	for _, b := range bs {
 		_ = m.Put(ctx, b) // can't fail
@@ -90,9 +89,8 @@ func (m MemBlockstore) PutMany(ctx context.Context, bs []blocks.Block) error {
 	return nil
 }
 
-// AllKeysChan returns a channel from which
-// the CIDs in the Blockstore can be read. It should respect
-// the given context, closing the channel if it becomes Done.
+// AllKeysChan returns a buffered channel of stored CIDs.
+// It fills and closes the channel before returning, regardless of the context state.
 func (m MemBlockstore) AllKeysChan(ctx context.Context) (<-chan cid.Cid, error) {
 	ch := make(chan cid.Cid, len(m))
 	for _, b := range m {
