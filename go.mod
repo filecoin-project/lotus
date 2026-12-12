@@ -44,7 +44,7 @@ require (
 	github.com/filecoin-project/go-cbor-util v0.0.2
 	github.com/filecoin-project/go-commp-utils/v2 v2.1.0
 	github.com/filecoin-project/go-crypto v0.1.0
-	github.com/filecoin-project/go-f3 v0.8.14
+	github.com/filecoin-project/go-f3 v0.8.15
 	github.com/filecoin-project/go-fil-commcid v0.3.1
 	github.com/filecoin-project/go-hamt-ipld/v3 v3.4.1
 	github.com/filecoin-project/go-jsonrpc v0.10.3
@@ -54,7 +54,7 @@ require (
 	github.com/filecoin-project/go-paramfetch v0.0.6
 	github.com/filecoin-project/go-state-types v0.20.0-dev // dependency-check-ignore: NV30 development release
 	github.com/filecoin-project/go-statemachine v1.0.3
-	github.com/filecoin-project/go-statestore v0.2.0
+	github.com/filecoin-project/go-statestore v0.3.0
 	github.com/filecoin-project/go-storedcounter v0.1.0
 	github.com/filecoin-project/pubsub v1.0.0
 	github.com/filecoin-project/specs-actors v0.9.15
