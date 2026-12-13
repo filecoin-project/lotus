@@ -327,7 +327,7 @@ jobs:
         env:
           endpoint: ${{ format('/repos/{0}/releases/{1}', github.repository, fromJSON(steps.after.outputs.release).id) }}
           make_latest: ${{ matrix.project == 'node' && fromJSON(steps.project.outputs.config).latest || false }}
-          GITHUB_TOKEN: ${{ secrets.TAG_CREATE_GITHUB_TOKEN || github.token }}
+          GITHUB_TOKEN: ${{ secrets.FILOZZY_TAG_AND_RELEASE_PAT || github.token }}
         run: |
           gh api -X PATCH "$endpoint" \
             --field draft=false \
