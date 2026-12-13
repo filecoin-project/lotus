@@ -14,7 +14,7 @@ runs:
         go-version: stable
         cache: false
     - id: go-mod
-      uses: ipdxco/unified-github-workflows/.github/actions/read-go-mod@d9b156f4be9fae6843707f5e5cda2fb079f821ac # v1.0.45
+      uses: filecoin-project/unified-github-workflows/.github/actions/read-go-mod@dff72e41b8c99c41dc5872fa498555ccfd56f405 # v1.0.46
       with:
         working-directory: ${{ inputs.working-directory || github.workspace }}
     - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
