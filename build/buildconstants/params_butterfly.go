@@ -88,8 +88,9 @@ const UpgradeFireHorseHeight = -32
 
 const UpgradeSolsticeHeight = -33
 
-// NV30: activation epoch to be determined.
-const UpgradeXxHeight = UpgradeHeightUnscheduled
+// NV30: 30 minutes after genesis (pinned at 2026-12-14T22:00:00Z), so 2026-12-14T22:30:00Z,
+// for a first butterflynet run of the migration.
+const UpgradeXxHeight = 60
 
 // SolsticeEpochsPerQuarter matches the quarter the SRA is deployed with: two hours on
 // butterflynet. The ramp runs nine of them.
