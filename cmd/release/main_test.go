@@ -178,6 +178,13 @@ func TestReleaseIssueTemplateRenders(t *testing.T) {
 								require.NotContains(t, buffer.String(), "miner/v"+baseTag)
 							}
 						}
+						// Only a release that can take backports asks for release/backport items to be accounted for.
+						backportItem := "Account for every unresolved `release/backport` item"
+						if flow.noRCRelease && baseTag == "" {
+							require.NotContains(t, buffer.String(), backportItem)
+						} else {
+							require.Contains(t, buffer.String(), backportItem)
+						}
 					})
 				}
 			}

@@ -146,6 +146,8 @@ jobs:
     permissions:
       # This enables the job to create and/or update GitHub releases
       contents: write
+      # This enables the job to read a pull request's current head commit
+      pull-requests: read
     runs-on: ubuntu-latest
     # Serialize release jobs per project across runs. Every run releases every
     # unreleased project, so pushes to release/vX and release/miner/vX close together
@@ -219,10 +221,13 @@ jobs:
           gh api --paginate "/repos/$GITHUB_REPOSITORY/releases" --jq 'map(select(.tag_name == env.tag))' |
             jq -s add | jq -r 'map({"id": .id, "draft": .draft, "html_url": .html_url}) | .[0]' | tee -a "$GITHUB_OUTPUT"
           echo "EOF" | tee -a "$GITHUB_OUTPUT"
-      - name: Check whether the release is already published
-        id: published
+      - name: Check whether this run should update the release
+        id: gate
         env:
           release: ${{ steps.before.outputs.release }}
+          pr_number: ${{ github.event.pull_request.number }}
+          pr_head_sha: ${{ github.event.pull_request.head.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           # The check job only selects projects whose tag does not exist yet, but a
           # concurrent run (e.g. near-simultaneous pushes to release/vX and
@@ -232,11 +237,25 @@ jobs:
           if jq -e '. != null and .draft == false' <<< "$release" > /dev/null; then
             echo "::notice title=Already published::$(jq -r '.html_url' <<< "$release") was published by another run; skipping"
             echo "skip=true" | tee -a "$GITHUB_OUTPUT"
-          else
-            echo "skip=false" | tee -a "$GITHUB_OUTPUT"
+            exit 0
           fi
+          # Release jobs queue in the order they start waiting, not by commit, so a run
+          # for an older commit of a release PR can get here after the run for its
+          # current head. Skip it: every push to the PR starts its own run, because
+          # pull_request path filters match the PR's whole diff, and if the head moves
+          # after this check, the new head's job queues behind this one.
+          # Push runs publish, so any later run skips at the published check above.
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            current_head_sha=$(gh api "/repos/$GITHUB_REPOSITORY/pulls/$pr_number" --jq '.head.sha')
+            if [[ "$current_head_sha" != "$pr_head_sha" ]]; then
+              echo "::notice title=Superseded::Pull request #$pr_number head is $current_head_sha, not $pr_head_sha; skipping"
+              echo "skip=true" | tee -a "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "skip=false" | tee -a "$GITHUB_OUTPUT"
       - name: Generate release body
-        if: steps.published.outputs.skip != 'true'
+        if: steps.gate.outputs.skip != 'true'
         env:
           project: ${{ matrix.project }}
           tag: ${{ fromJSON(steps.project.outputs.config).tag }}
@@ -261,7 +280,7 @@ jobs:
           go run ./cmd/release changelog-section --project "$project" --tag "$tag" --publishing="$publishing" --changelog "$changelog" > release_body.md
           cat release_body.md
       - name: Create or update release
-        if: steps.published.outputs.skip != 'true'
+        if: steps.gate.outputs.skip != 'true'
         id: after
         env:
           method: ${{ steps.before.outputs.release == 'null' && 'POST' || 'PATCH' }}
@@ -289,7 +308,7 @@ jobs:
             tee -a "$GITHUB_OUTPUT"
           echo "EOF" | tee -a "$GITHUB_OUTPUT"
       - name: Delete old assets
-        if: steps.published.outputs.skip != 'true'
+        if: steps.gate.outputs.skip != 'true'
         env:
           asset_ids: ${{ toJSON(fromJSON(steps.after.outputs.release).assets.*.id) }}
           GITHUB_TOKEN: ${{ github.token }}
@@ -302,7 +321,7 @@ jobs:
               jq -r '.'
           done <<< "$(jq '.[]' <<< "$asset_ids")"
       - name: Upload new assets
-        if: steps.published.outputs.skip != 'true'
+        if: steps.gate.outputs.skip != 'true'
         env:
           release_id: ${{ fromJSON(steps.after.outputs.release).id }}
           GITHUB_TOKEN: ${{ github.token }}
@@ -323,7 +342,7 @@ jobs:
           done
         working-directory: dist
       - name: Publish release
-        if: steps.published.outputs.skip != 'true' && (github.event.inputs.publish == 'true' || github.event_name == 'push')
+        if: steps.gate.outputs.skip != 'true' && (github.event.inputs.publish == 'true' || github.event_name == 'push')
         env:
           endpoint: ${{ format('/repos/{0}/releases/{1}', github.repository, fromJSON(steps.after.outputs.release).id) }}
           make_latest: ${{ matrix.project == 'node' && fromJSON(steps.project.outputs.config).latest || false }}
