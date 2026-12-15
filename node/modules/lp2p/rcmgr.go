@@ -97,6 +97,8 @@ func ResourceManager(connMgrHi uint, ipColocationWhitelist []string) func(lc fx.
 			log.Info("adjusted default resource manager limits")
 		}
 
+		setChainBitswapLimits(&changes, chainBitswapStreamsInbound)
+
 		changedLimitConfig := changes.Build(defaultLimitConfig)
 		// initialize
 		var limiter rcmgr.Limiter
@@ -217,6 +219,27 @@ func ChainBitswapNetOpts() []bsnet.NetOpt {
 		bsnet.Prefix(ChainBitswapProtocolPrefix),
 		bsnet.SupportedProtocols([]protocol.ID{bsnet.ProtocolBitswap}),
 	}
+}
+
+const (
+	chainBitswapStreamsInbound rcmgr.LimitVal = 128
+	// One wantlist stream, up to 8 block response streams (boxo's server runs
+	// 8 task workers), and a few that briefly stay open while closing.
+	chainBitswapPeerStreamsInbound rcmgr.LimitVal = 12
+)
+
+// setChainBitswapLimits limits inbound ChainBitswap streams per peer and
+// across all peers. Total and outbound stream limits keep their defaults.
+func setChainBitswapLimits(changes *rcmgr.PartialLimitConfig, streams rcmgr.LimitVal) {
+	id := ChainBitswapProtocolPrefix + bsnet.ProtocolBitswap
+	if changes.Protocol == nil {
+		changes.Protocol = make(map[protocol.ID]rcmgr.ResourceLimits)
+	}
+	if changes.ProtocolPeer == nil {
+		changes.ProtocolPeer = make(map[protocol.ID]rcmgr.ResourceLimits)
+	}
+	changes.Protocol[id] = rcmgr.ResourceLimits{StreamsInbound: streams}
+	changes.ProtocolPeer[id] = rcmgr.ResourceLimits{StreamsInbound: chainBitswapPeerStreamsInbound}
 }
 
 func logScale(val int) int {

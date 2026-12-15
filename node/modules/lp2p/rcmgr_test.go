@@ -2,6 +2,7 @@ package lp2p
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	dssync "github.com/ipfs/go-datastore/sync"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
+	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	rcmgr "github.com/libp2p/go-libp2p/p2p/host/resource-manager"
 	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
@@ -122,4 +124,68 @@ func TestChainBitswapExchange(t *testing.T) {
 	got, err := client.GetBlock(ctx, blk.Cid())
 	require.NoError(t, err)
 	require.Equal(t, blk.RawData(), got.RawData())
+}
+
+func TestChainBitswapStreamLimits(t *testing.T) {
+	var changes rcmgr.PartialLimitConfig
+	setChainBitswapLimits(&changes, chainBitswapStreamsInbound)
+	defaults := rcmgr.DefaultLimits.AutoScale().ToPartialLimitConfig()
+	cfg := changes.Build(rcmgr.DefaultLimits.AutoScale()).ToPartialLimitConfig()
+
+	proto := cfg.Protocol[chainBitswap120]
+	require.EqualValues(t, 128, proto.StreamsInbound)
+	require.Equal(t, defaults.ProtocolDefault.Streams, proto.Streams)
+	require.Equal(t, defaults.ProtocolDefault.StreamsOutbound, proto.StreamsOutbound)
+	require.Equal(t, defaults.ProtocolDefault.Memory, proto.Memory)
+
+	perPeer := cfg.ProtocolPeer[chainBitswap120]
+	require.EqualValues(t, 12, perPeer.StreamsInbound)
+	require.Equal(t, defaults.ProtocolPeerDefault.Streams, perPeer.Streams)
+	require.Equal(t, defaults.ProtocolPeerDefault.StreamsOutbound, perPeer.StreamsOutbound)
+	require.Equal(t, defaults.ProtocolPeerDefault.Memory, perPeer.Memory)
+
+	for _, id := range append([]protocol.ID{"/ipfs/bitswap/1.2.0"}, chainBitswapOlder...) {
+		require.NotContains(t, cfg.Protocol, id)
+		require.NotContains(t, cfg.ProtocolPeer, id)
+	}
+}
+
+func TestChainBitswapStreamLimitsEnforced(t *testing.T) {
+	newMgr := func(t *testing.T) network.ResourceManager {
+		var changes rcmgr.PartialLimitConfig
+		setChainBitswapLimits(&changes, chainBitswapStreamsInbound)
+		mgr, err := rcmgr.NewResourceManager(rcmgr.NewFixedLimiter(changes.Build(rcmgr.DefaultLimits.AutoScale())))
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = mgr.Close() })
+		return mgr
+	}
+	// openUntilRefused opens inbound 1.2.0 streams until one is refused and
+	// returns how many were accepted.
+	openUntilRefused := func(t *testing.T, mgr network.ResourceManager, peerFor func(int) peer.ID) int {
+		for i := 0; i < 1000; i++ {
+			s, err := mgr.OpenStream(peerFor(i), network.DirInbound)
+			require.NoError(t, err)
+			if err := s.SetProtocol(chainBitswap120); err != nil {
+				s.Done()
+				return i
+			}
+		}
+		t.Fatal("no stream refused")
+		return 0
+	}
+
+	t.Run("per peer", func(t *testing.T) {
+		mgr := newMgr(t)
+		require.Equal(t, 12, openUntilRefused(t, mgr, func(int) peer.ID { return "peer-a" }))
+
+		s, err := mgr.OpenStream("peer-b", network.DirInbound)
+		require.NoError(t, err)
+		require.NoError(t, s.SetProtocol(chainBitswap120))
+	})
+
+	t.Run("across peers", func(t *testing.T) {
+		mgr := newMgr(t)
+		distinct := func(i int) peer.ID { return peer.ID(fmt.Sprint("peer-", i)) }
+		require.Equal(t, 128, openUntilRefused(t, mgr, distinct))
+	})
 }
