@@ -12,6 +12,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/ipfs/boxo/bitswap/network/bsnet"
 	logging "github.com/ipfs/go-log/v2"
 	"github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/network"
@@ -204,6 +205,18 @@ func connLimitOptions(whitelist []string) ([]rcmgr.Option, error) {
 		),
 		rcmgr.WithNetworkPrefixLimit(prefixesV4, prefixesV6),
 	}, nil
+}
+
+// ChainBitswapProtocolPrefix is the protocol prefix of the ChainBitswap exchange.
+const ChainBitswapProtocolPrefix protocol.ID = "/chain"
+
+// ChainBitswapNetOpts configures the ChainBitswap network to serve and dial
+// only /chain/ipfs/bitswap/1.2.0.
+func ChainBitswapNetOpts() []bsnet.NetOpt {
+	return []bsnet.NetOpt{
+		bsnet.Prefix(ChainBitswapProtocolPrefix),
+		bsnet.SupportedProtocols([]protocol.ID{bsnet.ProtocolBitswap}),
+	}
 }
 
 func logScale(val int) int {

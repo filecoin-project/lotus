@@ -29,13 +29,14 @@ import (
 	"github.com/filecoin-project/lotus/journal"
 	"github.com/filecoin-project/lotus/node/modules/dtypes"
 	"github.com/filecoin-project/lotus/node/modules/helpers"
+	"github.com/filecoin-project/lotus/node/modules/lp2p"
 )
 
 // ChainBitswap uses a blockstore that bypasses all caches.
 func ChainBitswap(lc fx.Lifecycle, mctx helpers.MetricsCtx, host host.Host, rt routing.Routing, bs dtypes.ExposedBlockstore) dtypes.ChainBitswap {
 	// prefix protocol for chain bitswap
-	// (so bitswap uses /chain/ipfs/bitswap/1.0.0 internally for chain sync stuff)
-	bitswapNetwork := bsnet.NewFromIpfsHost(host, bsnet.Prefix("/chain"))
+	// (so bitswap uses /chain/ipfs/bitswap/1.2.0 internally for chain sync stuff)
+	bitswapNetwork := bsnet.NewFromIpfsHost(host, lp2p.ChainBitswapNetOpts()...)
 
 	// Write all incoming bitswap blocks into a temporary blockstore for two
 	// block times. If they validate, they'll be persisted later.

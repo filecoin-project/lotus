@@ -232,7 +232,7 @@ smsgs, err := FetchSignedMessagesByCids(ctx, ses, blk.SecpkMessages)
 **Characteristics**:
 - Always enabled (no configuration required)
 - Uses `ChainBlockService` built from `ChainBitswap` + `ExposedBlockstore`
-- Protocol: `/chain/ipfs/bitswap/1.0.0`
+- Protocol: `/chain/ipfs/bitswap/1.2.0`
 - Short-lived sessions per block processing
 - Optimized for batched message fetching
 - Temporary caching (2 block times)
