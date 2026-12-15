@@ -3,7 +3,6 @@ package modules
 import (
 	"context"
 	"os"
-	"time"
 
 	"github.com/ipfs/boxo/bitswap"
 	"github.com/ipfs/boxo/bitswap/network/bsnet"
@@ -29,23 +28,19 @@ import (
 	"github.com/filecoin-project/lotus/journal"
 	"github.com/filecoin-project/lotus/node/modules/dtypes"
 	"github.com/filecoin-project/lotus/node/modules/helpers"
+	"github.com/filecoin-project/lotus/node/modules/lp2p"
 )
 
 // ChainBitswap uses a blockstore that bypasses all caches.
 func ChainBitswap(lc fx.Lifecycle, mctx helpers.MetricsCtx, host host.Host, rt routing.Routing, bs dtypes.ExposedBlockstore) dtypes.ChainBitswap {
 	// prefix protocol for chain bitswap
-	// (so bitswap uses /chain/ipfs/bitswap/1.0.0 internally for chain sync stuff)
-	bitswapNetwork := bsnet.NewFromIpfsHost(host, bsnet.Prefix("/chain"))
+	// (so bitswap uses /chain/ipfs/bitswap/1.2.0 internally for chain sync stuff)
+	bitswapNetwork := bsnet.NewFromIpfsHost(host, lp2p.ChainBitswapNetOpts()...)
 
-	// Write all incoming bitswap blocks into a temporary blockstore for two
-	// block times. If they validate, they'll be persisted later.
-	cache := blockstore.NewTimedCacheBlockstore(2 * time.Duration(buildconstants.BlockDelaySecs) * time.Second)
-	lc.Append(fx.Hook{OnStop: cache.Stop, OnStart: cache.Start})
-
-	bitswapBs := blockstore.NewTieredBstore(bs, cache)
-
+	// Bitswap only reads from bs to serve peers; it never writes the blocks it
+	// fetches.
 	// Use just exch.Close(), closing the context is not needed
-	exch := bitswap.New(mctx, bitswapNetwork, rt, bitswapBs)
+	exch := bitswap.New(mctx, bitswapNetwork, rt, bs)
 	lc.Append(fx.Hook{
 		OnStop: func(ctx context.Context) error {
 			return exch.Close()

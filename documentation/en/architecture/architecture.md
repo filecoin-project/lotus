@@ -232,10 +232,9 @@ smsgs, err := FetchSignedMessagesByCids(ctx, ses, blk.SecpkMessages)
 **Characteristics**:
 - Always enabled (no configuration required)
 - Uses `ChainBlockService` built from `ChainBitswap` + `ExposedBlockstore`
-- Protocol: `/chain/ipfs/bitswap/1.0.0`
+- Protocol: `/chain/ipfs/bitswap/1.2.0`
 - Short-lived sessions per block processing
 - Optimized for batched message fetching
-- Temporary caching (2 block times)
 
 **2. FallbackStore Pattern (Optional)**
 
@@ -269,7 +268,7 @@ smsgs, err := FetchSignedMessagesByCids(ctx, ses, blk.SecpkMessages)
 
 **ChainBitswap Configuration**:
 - Dedicated `/chain` protocol prefix to avoid interference with IPFS bitswap
-- Tiered blockstore: `ExposedBlockstore` + temporary cache
+- Reads directly from `ExposedBlockstore`
 - Automatic peer discovery through DHT routing
 - Session-level optimizations for related message fetching
 

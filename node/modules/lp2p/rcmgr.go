@@ -12,6 +12,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/ipfs/boxo/bitswap/network/bsnet"
 	logging "github.com/ipfs/go-log/v2"
 	"github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/network"
@@ -95,6 +96,8 @@ func ResourceManager(connMgrHi uint, ipColocationWhitelist []string) func(lc fx.
 
 			log.Info("adjusted default resource manager limits")
 		}
+
+		setChainBitswapLimits(&changes, chainBitswapStreamsInbound)
 
 		changedLimitConfig := changes.Build(defaultLimitConfig)
 		// initialize
@@ -204,6 +207,39 @@ func connLimitOptions(whitelist []string) ([]rcmgr.Option, error) {
 		),
 		rcmgr.WithNetworkPrefixLimit(prefixesV4, prefixesV6),
 	}, nil
+}
+
+// ChainBitswapProtocolPrefix is the protocol prefix of the ChainBitswap exchange.
+const ChainBitswapProtocolPrefix protocol.ID = "/chain"
+
+// ChainBitswapNetOpts configures the ChainBitswap network to serve and dial
+// only /chain/ipfs/bitswap/1.2.0.
+func ChainBitswapNetOpts() []bsnet.NetOpt {
+	return []bsnet.NetOpt{
+		bsnet.Prefix(ChainBitswapProtocolPrefix),
+		bsnet.SupportedProtocols([]protocol.ID{bsnet.ProtocolBitswap}),
+	}
+}
+
+const (
+	chainBitswapStreamsInbound rcmgr.LimitVal = 128
+	// One wantlist stream, up to 8 block response streams (boxo's server runs
+	// 8 task workers), and a few that briefly stay open while closing.
+	chainBitswapPeerStreamsInbound rcmgr.LimitVal = 12
+)
+
+// setChainBitswapLimits limits inbound ChainBitswap streams per peer and
+// across all peers. Total and outbound stream limits keep their defaults.
+func setChainBitswapLimits(changes *rcmgr.PartialLimitConfig, streams rcmgr.LimitVal) {
+	id := ChainBitswapProtocolPrefix + bsnet.ProtocolBitswap
+	if changes.Protocol == nil {
+		changes.Protocol = make(map[protocol.ID]rcmgr.ResourceLimits)
+	}
+	if changes.ProtocolPeer == nil {
+		changes.ProtocolPeer = make(map[protocol.ID]rcmgr.ResourceLimits)
+	}
+	changes.Protocol[id] = rcmgr.ResourceLimits{StreamsInbound: streams}
+	changes.ProtocolPeer[id] = rcmgr.ResourceLimits{StreamsInbound: chainBitswapPeerStreamsInbound}
 }
 
 func logScale(val int) int {
