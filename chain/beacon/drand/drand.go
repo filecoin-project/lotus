@@ -3,6 +3,9 @@ package drand
 import (
 	"bytes"
 	"context"
+	"errors"
+	"slices"
+	"sync"
 	"time"
 
 	dcommon "github.com/drand/drand/v2/common"
@@ -32,16 +35,26 @@ import (
 
 var log = logging.Logger("drand")
 
+var errBeaconClosed = errors.New("drand beacon closed")
+
 // DrandBeacon connects Lotus with a drand network in order to provide
 // randomness to the system in a way that's aligned with Filecoin rounds/epochs.
 //
-// We connect to drand peers via their public HTTP endpoints. The peers are
-// enumerated in the drandServers variable.
+// Verification uses the configured chain info. Fetching an uncached entry
+// starts the HTTP and pubsub clients.
 //
 // The root trust for the Drand chain is configured from buildconstants.DrandConfigs
 type DrandBeacon struct {
 	isChained bool
+
+	chainInfo *dchain.Info
+	servers   []string
+	pubsub    *pubsub.PubSub
+
+	clientMu  sync.Mutex
 	client    drand.Client
+	clientErr error
+	closed    bool
 
 	pubkey kyber.Point
 
@@ -104,9 +117,46 @@ func NewDrandBeacon(genesisTs, interval uint64, ps *pubsub.PubSub, config dtypes
 		return nil, xerrors.Errorf("unable to unmarshal drand chain info: %w", err)
 	}
 
+	sch, err := dcrypto.GetSchemeByID(drandChain.Scheme)
+	if err != nil {
+		return nil, err
+	}
+
+	lc, err := lru.New[uint64, *types.BeaconEntry](1024)
+	if err != nil {
+		return nil, err
+	}
+
+	return &DrandBeacon{
+		isChained:    config.IsChained,
+		chainInfo:    drandChain,
+		servers:      slices.Clone(config.Servers),
+		pubsub:       ps,
+		pubkey:       drandChain.PublicKey,
+		interval:     drandChain.Period,
+		drandGenTime: uint64(drandChain.GenesisTime),
+		filGenTime:   genesisTs,
+		filRoundTime: interval,
+		scheme:       sch,
+		localCache:   lc,
+	}, nil
+}
+
+func (db *DrandBeacon) newClient() (_ drand.Client, err error) {
+	if db.pubsub == nil && len(db.servers) == 0 {
+		return nil, drand.ErrEmptyClientUnsupportedGet
+	}
+
 	var clients []drand.Client
-	for _, url := range config.Servers {
-		hc, err := hclient.NewWithInfo(&logger{&log.SugaredLogger, "drand"}, url, drandChain, nil)
+	defer func() {
+		if err != nil {
+			for _, client := range clients {
+				err = errors.Join(err, client.Close())
+			}
+		}
+	}()
+	for _, url := range db.servers {
+		hc, err := hclient.NewWithInfo(&logger{&log.SugaredLogger, "drand"}, url, db.chainInfo, nil)
 		if err != nil {
 			return nil, xerrors.Errorf("could not create http drand client: %w", err)
 		}
@@ -115,19 +165,13 @@ func NewDrandBeacon(genesisTs, interval uint64, ps *pubsub.PubSub, config dtypes
 	}
 
 	opts := []dclient.Option{
-		dclient.WithChainInfo(drandChain),
+		dclient.WithChainInfo(db.chainInfo),
 		dclient.WithCacheSize(1024),
 		dclient.WithLogger(&logger{&log.SugaredLogger, "drand"}),
 	}
 
-	if ps != nil {
-		opts = append(opts, gclient.WithPubsub(ps))
-	} else {
-		if len(clients) == 0 {
-			// This is necessary to convince a drand beacon to start without any clients. For historical
-			// beacons we need them to be able to verify old entries but we don't need to fetch new ones.
-			clients = append(clients, dclient.EmptyClientWithInfo(drandChain))
-		}
+	if db.pubsub != nil {
+		opts = append(opts, gclient.WithPubsub(db.pubsub))
 	}
 
 	client, err := dclient.Wrap(clients, opts...)
@@ -135,29 +179,38 @@ func NewDrandBeacon(genesisTs, interval uint64, ps *pubsub.PubSub, config dtypes
 		return nil, xerrors.Errorf("creating drand client: %w", err)
 	}
 
-	lc, err := lru.New[uint64, *types.BeaconEntry](1024)
-	if err != nil {
+	return client, nil
+}
+
+func (db *DrandBeacon) getClient(ctx context.Context) (drand.Client, error) {
+	db.clientMu.Lock()
+	defer db.clientMu.Unlock()
+	if db.closed {
+		return nil, errBeaconClosed
+	}
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-
-	db := &DrandBeacon{
-		isChained:  config.IsChained,
-		client:     client,
-		localCache: lc,
+	if db.client == nil && db.clientErr == nil {
+		// Setup uses local configuration and pubsub. Relay errors come from Get
+		// and do not prevent later requests.
+		db.client, db.clientErr = db.newClient()
 	}
+	return db.client, db.clientErr
+}
 
-	sch, err := dcrypto.GetSchemeByID(drandChain.Scheme)
-	if err != nil {
-		return nil, err
+// Close stops the network client and prevents it from being initialized.
+func (db *DrandBeacon) Close() error {
+	db.clientMu.Lock()
+	client := db.client
+	db.client = nil
+	db.closed = true
+	db.clientMu.Unlock()
+
+	if client != nil {
+		return client.Close()
 	}
-	db.scheme = sch
-	db.pubkey = drandChain.PublicKey
-	db.interval = drandChain.Period
-	db.drandGenTime = uint64(drandChain.GenesisTime)
-	db.filRoundTime = interval
-	db.filGenTime = genesisTs
-
-	return db, nil
+	return nil
 }
 
 func (db *DrandBeacon) Entry(ctx context.Context, round uint64) <-chan beacon.Response {
@@ -172,9 +225,16 @@ func (db *DrandBeacon) Entry(ctx context.Context, round uint64) <-chan beacon.Re
 	}
 
 	go func() {
+		defer close(out)
+
+		client, err := db.getClient(ctx)
+		if err != nil {
+			out <- beacon.Response{Err: err}
+			return
+		}
 		start := build.Clock.Now()
 		log.Debugw("start fetching randomness", "round", round)
-		resp, err := db.client.Get(ctx, round)
+		resp, err := client.Get(ctx, round)
 
 		var br beacon.Response
 		if err != nil {
@@ -185,7 +245,6 @@ func (db *DrandBeacon) Entry(ctx context.Context, round uint64) <-chan beacon.Re
 		}
 		log.Debugw("done fetching randomness", "round", round, "took", build.Clock.Since(start))
 		out <- br
-		close(out)
 	}()
 
 	return out

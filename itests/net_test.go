@@ -1,20 +1,130 @@
 package itests
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path"
+	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	dcommon "github.com/drand/drand/v2/common"
+	dchain "github.com/drand/drand/v2/common/chain"
+	dcrypto "github.com/drand/drand/v2/crypto"
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	manet "github.com/multiformats/go-multiaddr/net"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/fx"
 
 	"github.com/filecoin-project/lotus/api"
+	"github.com/filecoin-project/lotus/build/buildconstants"
+	"github.com/filecoin-project/lotus/chain/beacon"
+	"github.com/filecoin-project/lotus/chain/types"
 	"github.com/filecoin-project/lotus/itests/kit"
+	"github.com/filecoin-project/lotus/node"
+	"github.com/filecoin-project/lotus/node/modules"
+	"github.com/filecoin-project/lotus/node/modules/dtypes"
+	"github.com/filecoin-project/lotus/node/modules/helpers"
 )
+
+func TestNonMiningNodeStartsWithoutDrandRelay(t *testing.T) {
+	ctx := context.Background()
+	config := buildconstants.DrandConfigs[buildconstants.DrandQuicknet]
+	chainInfo, err := dchain.InfoFromJSON(bytes.NewBufferString(config.ChainInfoJSON))
+	require.NoError(t, err)
+	scheme, err := dcrypto.GetSchemeByID(chainInfo.Scheme)
+	require.NoError(t, err)
+	secret := scheme.KeyGroup.Scalar().SetInt64(1)
+	chainInfo.PublicKey = scheme.KeyGroup.Point().Mul(secret, nil)
+	var chainJSON bytes.Buffer
+	require.NoError(t, chainInfo.ToJSON(&chainJSON, nil))
+	config.ChainInfoJSON = chainJSON.String()
+
+	signRound := func(round uint64) ([]byte, error) {
+		return scheme.AuthScheme.Sign(secret, scheme.DigestBeacon(&dcommon.Beacon{Round: round}))
+	}
+
+	var requests atomic.Int64
+	var available atomic.Bool
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if !available.Load() {
+			http.Error(w, "relay unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		round, err := strconv.ParseUint(path.Base(r.URL.Path), 10, 64)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		signature, err := signRound(round)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		_, _ = fmt.Fprintf(w, `{"round":%d,"signature":"%x"}`, round, signature)
+	}))
+	t.Cleanup(relay.Close)
+	config.Servers = []string{relay.URL}
+
+	var schedule beacon.Schedule
+	var full kit.TestFullNode
+	ens := kit.NewEnsemble(t, kit.MockProofs()).FullNode(&full, kit.ConstructorOpts(
+		node.Override(new(dtypes.DrandSchedule), dtypes.DrandSchedule{{Config: config}}),
+		node.Override(new(beacon.Schedule), func(lc fx.Lifecycle, ctx helpers.MetricsCtx, p modules.RandomBeaconParams, ready dtypes.AfterGenesisSet) (beacon.Schedule, error) {
+			var err error
+			schedule, err = modules.RandomSchedule(lc, ctx, p, ready)
+			return schedule, err
+		}),
+	))
+	// Genesis needs a miner actor. Enroll it without starting a miner process.
+	var genesisMiner kit.TestMiner
+	ens.MinerEnroll(&genesisMiner, &full)
+	t.Cleanup(func() { require.NoError(t, os.RemoveAll(genesisMiner.PresealDir)) })
+	require.NoError(t, genesisMiner.RemoteListener.Close())
+	ens.Start()
+
+	head, err := full.ChainHead(ctx)
+	require.NoError(t, err)
+	require.Zero(t, head.Height())
+
+	sig, err := signRound(1)
+	require.NoError(t, err)
+	verifier := schedule.BeaconForEpoch(head.Height())
+	require.Error(t, verifier.VerifyEntry(types.BeaconEntry{Round: 2, Data: sig}, nil))
+	require.NoError(t, verifier.VerifyEntry(types.BeaconEntry{Round: 1, Data: sig}, nil))
+	require.Never(t, func() bool { return requests.Load() != 0 }, time.Second, 10*time.Millisecond, "startup and verification should make no drand HTTP requests")
+
+	t.Run("mining can fetch after relay recovery", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		_, err := full.StateGetBeaconEntry(ctx, 1)
+		require.Error(t, err)
+		require.Positive(t, requests.Load())
+
+		available.Store(true)
+		entry, err := full.StateGetBeaconEntry(ctx, 1)
+		require.NoError(t, err)
+
+		nv, err := full.StateNetworkVersion(ctx, types.EmptyTSK)
+		require.NoError(t, err)
+		require.Equal(t, schedule.BeaconForEpoch(1).MaxBeaconRoundForEpoch(nv, 1), entry.Round)
+		require.NoError(t, schedule.BeaconForEpoch(1).VerifyEntry(*entry, nil))
+
+		entries, err := beacon.BeaconEntriesForBlock(ctx, schedule, nv, 2, 1, *entry)
+		require.NoError(t, err)
+		require.Len(t, entries, 1)
+		require.Equal(t, schedule.BeaconForEpoch(2).MaxBeaconRoundForEpoch(nv, 2), entries[0].Round)
+		require.NoError(t, schedule.BeaconForEpoch(2).VerifyEntry(entries[0], nil))
+	})
+}
 
 func TestNetConn(t *testing.T) {
 	ctx := context.Background()
