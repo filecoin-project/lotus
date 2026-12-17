@@ -22,7 +22,7 @@ var _ Indexer = (*SqliteIndexer)(nil)
 
 // ActorToDelegatedAddressFunc is a function type that resolves an actor ID to a DelegatedAddress if one exists for that actor, otherwise returns nil
 type ActorToDelegatedAddressFunc func(ctx context.Context, emitter abi.ActorID, ts *types.TipSet) (address.Address, bool)
-type emsLoaderFunc func(ctx context.Context, cs ChainStore, msgTs, rctTs *types.TipSet) ([]executedMessage, error)
+type emsLoaderFunc func(ctx context.Context, cs ChainStore, msgTs, rctTs *types.TipSet, allowReplay bool) ([]executedMessage, error)
 type RecomputeTipSetStateFunc func(ctx context.Context, ts *types.TipSet) error
 
 type preparedStatements struct {
@@ -163,8 +163,12 @@ func (si *SqliteIndexer) SetRecomputeTipSetStateFunc(f RecomputeTipSetStateFunc)
 }
 
 func (si *SqliteIndexer) buildExecutedMessagesLoader(rf RecomputeTipSetStateFunc) {
-	si.executedMessagesLoaderFunc = func(ctx context.Context, cs ChainStore, msgTs, rctTs *types.TipSet) ([]executedMessage, error) {
-		return loadExecutedMessages(ctx, cs, rf, msgTs, rctTs)
+	si.executedMessagesLoaderFunc = func(ctx context.Context, cs ChainStore, msgTs, rctTs *types.TipSet, allowReplay bool) ([]executedMessage, error) {
+		var replay RecomputeTipSetStateFunc
+		if allowReplay {
+			replay = rf
+		}
+		return loadExecutedMessages(ctx, cs, replay, msgTs, rctTs)
 	}
 }
 
@@ -421,6 +425,8 @@ func (si *SqliteIndexer) isClosed() bool {
 	return si.ctx.Err() != nil
 }
 
-func (si *SqliteIndexer) setExecutedMessagesLoaderFunc(f emsLoaderFunc) {
-	si.executedMessagesLoaderFunc = f
+func (si *SqliteIndexer) setExecutedMessagesLoaderFunc(f func(context.Context, ChainStore, *types.TipSet, *types.TipSet) ([]executedMessage, error)) {
+	si.executedMessagesLoaderFunc = func(ctx context.Context, cs ChainStore, msgTs, rctTs *types.TipSet, _ bool) ([]executedMessage, error) {
+		return f(ctx, cs, msgTs, rctTs)
+	}
 }

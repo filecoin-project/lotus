@@ -14,6 +14,7 @@ import (
 	"github.com/filecoin-project/go-state-types/abi"
 	blockadt "github.com/filecoin-project/specs-actors/actors/util/adt"
 
+	"github.com/filecoin-project/lotus/chain/actors/adt"
 	"github.com/filecoin-project/lotus/chain/actors/policy"
 	"github.com/filecoin-project/lotus/chain/store"
 	"github.com/filecoin-project/lotus/chain/types"
@@ -86,7 +87,7 @@ func (si *SqliteIndexer) indexEvents(ctx context.Context, tx *sql.Tx, msgTs *typ
 		return nil
 	}
 
-	ems, err := si.executedMessagesLoaderFunc(ctx, si.cs, msgTs, executionTs)
+	ems, err := si.executedMessagesLoaderFunc(ctx, si.cs, msgTs, executionTs, true)
 	if err != nil {
 		return xerrors.Errorf("failed to load executed messages: %w", err)
 	}
@@ -303,36 +304,27 @@ func loadExecutedMessages(ctx context.Context, cs ChainStore, recomputeTipSetSta
 	}
 
 	st := cs.ActorStore(ctx)
-
-	var recomputed bool
-	recompute := func(loadErr error) error {
-		tskCid, err2 := rctTs.Key().Cid()
-		if err2 != nil {
-			return xerrors.Errorf("failed to compute tipset key cid: %w", err2)
-		}
-
-		log.Warnf("failed to load receipts for tipset %s (height %d): %s; recomputing tipset state", tskCid.String(), rctTs.Height(), loadErr.Error())
-		if err := recomputeTipSetStateFunc(ctx, msgTs); err != nil {
-			return xerrors.Errorf("failed to recompute tipset state: %w", err)
-		}
-		log.Warnf("successfully recomputed tipset state and loaded events for %s (height %d)", tskCid.String(), rctTs.Height())
-		return nil
+	root := rctTs.ParentMessageReceipts()
+	executed, err := readExecutedMessages(ctx, st, msgs, root)
+	if !ipld.IsNotFound(err) || recomputeTipSetStateFunc == nil {
+		return executed, err
 	}
 
-	receiptsArr, err := blockadt.AsArray(st, rctTs.Blocks()[0].ParentMessageReceipts)
+	log.Warnw("replaying tipset to recover receipts or events", "height", msgTs.Height(), "tipset", msgTs.Key(), "error", err)
+	if err := recomputeTipSetStateFunc(ctx, msgTs); err != nil {
+		return nil, xerrors.Errorf("failed to recompute tipset state: %w", err)
+	}
+	executed, err = readExecutedMessages(ctx, st, msgs, root)
 	if err != nil {
-		if !ipld.IsNotFound(err) || recomputeTipSetStateFunc == nil {
-			return nil, xerrors.Errorf("failed to load message receipts: %w", err)
-		}
+		return nil, xerrors.Errorf("failed to read receipts or events after tipset replay: %w", err)
+	}
+	return executed, nil
+}
 
-		if err := recompute(err); err != nil {
-			return nil, err
-		}
-		recomputed = true
-		receiptsArr, err = blockadt.AsArray(st, rctTs.Blocks()[0].ParentMessageReceipts)
-		if err != nil {
-			return nil, xerrors.Errorf("failed to load receipts after tipset state recompute: %w", err)
-		}
+func readExecutedMessages(ctx context.Context, st adt.Store, msgs []types.ChainMsg, root cid.Cid) ([]executedMessage, error) {
+	receiptsArr, err := blockadt.AsArray(st, root)
+	if err != nil {
+		return nil, xerrors.Errorf("failed to load message receipts: %w", err)
 	}
 
 	if uint64(len(msgs)) != receiptsArr.Length() {
@@ -359,17 +351,7 @@ func loadExecutedMessages(ctx context.Context, cs ChainStore, recomputeTipSetSta
 
 		evs, err := store.ReadEvents(ctx, st, *rct.EventsRoot, 0)
 		if err != nil {
-			if !ipld.IsNotFound(err) || recomputeTipSetStateFunc == nil || recomputed {
-				return nil, xerrors.Errorf("failed to read events for message %s: %w", ems[i].msg.Cid(), err)
-			}
-			// we may have the receipts but not the events, IsStoringEvents may have been false
-			if err := recompute(err); err != nil {
-				return nil, err
-			}
-			evs, err = store.ReadEvents(ctx, st, *rct.EventsRoot, 0)
-			if err != nil {
-				return nil, xerrors.Errorf("failed to read events for re-executed tipset for message %s: %w", ems[i].msg.Cid(), err)
-			}
+			return nil, xerrors.Errorf("failed to read events for message %s: %w", ems[i].msg.Cid(), err)
 		}
 		ems[i].evs = evs
 	}

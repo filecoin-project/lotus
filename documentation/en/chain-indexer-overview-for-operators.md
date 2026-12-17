@@ -231,8 +231,8 @@ Note: this upgrade path assumes one is starting a fresh node and importing chain
    - The import indexes the snapshot's tipsets and messages but not their events, which snapshots don't carry. `eth_getLogs` and `GetActorEventsRaw` over the snapshot's epochs fail with a "not found in index" error until they are backfilled. Tipsets synced after the import are indexed with their events.
 6. **Backfill so the snapshot's events are indexed as well**
    - See the ["Backfill" section below](#backfill).
-   - This will look something like `lotus index validate-backfill --from <head_epoch> --to <epoch_corresponding_with_how_much_state_in_past_want_to_index>  --backfill`
-     - Example: if the current head is epoch 4360000 and one wants to index a day's worth of epochs (2880), then they'd use `--from 4360000 --to 4357120`
+   - Run `lotus index validate-backfill --from <newest_epoch> --to <oldest_epoch> --backfill` with inclusive bounds covering the history you need to serve. The newest epoch must be below the chain head because its receipts are committed by the next tipset.
+   - To backfill 2,880 epochs below a head at epoch 4360000, use `--from 4359999 --to 4357120`. The node must retain the messages and parent state required to replay that range. Once it succeeds, check `eth_getLogs` for the range before routing traffic.
 6. **Ensure node health**
    - Perform whatever steps are usually done to validate a node's health before handling traffic (e.g., log scans, smoke tests)
 7. **Route traffic to the backfilled node that is now using ChainIndexer**
@@ -260,6 +260,8 @@ lotus index validate-backfill --from <start_epoch> --to <end_epoch> [--backfill]
 ```
 
 The command validates the chain index entries for each epoch in the specified range, checking for missing or inconsistent entries (i.e. the indexed data does not match the actual chain state). If `--backfill` is enabled (which it is by default), it will attempt to backfill any missing entries using the `ChainValidateIndex` API.
+
+Backfill can replay a tipset when its receipts or events are missing. Use `--backfill=false` to inspect the index using the chain data already present on the node.
 
 You can learn about how to use the tool with `lotus index validate-backfill -h`.
 

@@ -319,6 +319,10 @@ func TestValidateRestoresMissingTipsetBloom(t *testing.T) {
 			_, err := si.ChainValidateIndex(ctx, epoch, true)
 			require.NoError(t, err)
 
+			_, executionTipsets, err := si.getTipsetCountsAtHeight(ctx, executionTs.Height())
+			require.NoError(t, err)
+			require.Zero(t, executionTipsets, "backfill only indexes the requested tipset")
+
 			tsKeyCid, err := ts.Key().Cid()
 			require.NoError(t, err)
 			if tc.withEvents {
