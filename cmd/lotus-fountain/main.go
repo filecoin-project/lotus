@@ -2,15 +2,16 @@ package main
 
 import (
 	"context"
+	"embed"
 	"fmt"
 	"html/template"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
 	"strings"
 	"time"
 
-	rice "github.com/GeertJohan/go.rice"
 	logging "github.com/ipfs/go-log/v2"
 	"github.com/urfave/cli/v2"
 	"golang.org/x/xerrors"
@@ -26,6 +27,9 @@ import (
 )
 
 var log = logging.Logger("main")
+
+//go:embed site
+var siteFiles embed.FS
 
 func main() {
 	_ = logging.SetLogLevel("*", "INFO")
@@ -107,8 +111,6 @@ var runCmd = &cli.Command{
 			return xerrors.Errorf("parsing source address (provide correct --from flag!): %w", err)
 		}
 
-		box := rice.MustFindBox("site")
-
 		h := &handler{
 			ctx:            ctx,
 			api:            nodeApi,
@@ -123,11 +125,11 @@ var runCmd = &cli.Command{
 				WalletBurst: 2,
 			}),
 			recapThreshold: cctx.Float64("captcha-threshold"),
-			box:            box,
 		}
-		http.Handle("/", http.FileServer(box.HTTPBox()))
-		http.HandleFunc("/funds.html", prepFundsHtml(box))
-		http.Handle("/send", h)
+		mux, err := h.routes()
+		if err != nil {
+			return xerrors.Errorf("loading fountain site: %w", err)
+		}
 		fmt.Printf("Open http://%s\n", cctx.String("front"))
 
 		go func() {
@@ -142,22 +144,12 @@ var runCmd = &cli.Command{
 
 		server := &http.Server{
 			Addr:              cctx.String("front"),
+			Handler:           mux,
 			ReadHeaderTimeout: timeout,
 		}
 
 		return server.ListenAndServe()
 	},
-}
-
-func prepFundsHtml(box *rice.Box) http.HandlerFunc {
-	tmpl := template.Must(template.New("funds").Parse(box.MustString("funds.html")))
-	return func(w http.ResponseWriter, r *http.Request) {
-		err := tmpl.Execute(w, os.Getenv("RECAPTCHA_SITE_KEY"))
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
-			return
-		}
-	}
 }
 
 type handler struct {
@@ -169,10 +161,32 @@ type handler struct {
 
 	limiter        *Limiter
 	recapThreshold float64
-	box            *rice.Box
 }
 
-func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (h *handler) routes() (http.Handler, error) {
+	site, err := fs.Sub(siteFiles, "site")
+	if err != nil {
+		return nil, err
+	}
+	templates, err := template.ParseFS(site, "funds.html", "send_success.html")
+	if err != nil {
+		return nil, err
+	}
+
+	mux := http.NewServeMux()
+	mux.Handle("/", http.FileServerFS(site))
+	mux.HandleFunc("/funds.html", func(w http.ResponseWriter, r *http.Request) {
+		if err := templates.ExecuteTemplate(w, "funds.html", os.Getenv("RECAPTCHA_SITE_KEY")); err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+		}
+	})
+	mux.HandleFunc("/send", func(w http.ResponseWriter, r *http.Request) {
+		h.send(w, r, templates)
+	})
+	return mux, nil
+}
+
+func (h *handler) send(w http.ResponseWriter, r *http.Request, templates *template.Template) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "only POST is allowed", http.StatusBadRequest)
 		return
@@ -261,15 +275,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Render the success HTML template
-	tmpl, err := template.New("send_success").Parse(h.box.MustString("send_success.html"))
-	if err != nil {
-		http.Error(w, "Template error: "+err.Error(), http.StatusInternalServerError)
-		return
-	}
-
 	w.Header().Set("Content-Type", "text/html")
-	if err := tmpl.Execute(w, map[string]string{"CID": smsg.Cid().String()}); err != nil {
+	if err := templates.ExecuteTemplate(w, "send_success.html", map[string]string{"CID": smsg.Cid().String()}); err != nil {
 		http.Error(w, "Template execution error: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
