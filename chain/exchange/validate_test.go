@@ -100,6 +100,32 @@ func TestProcessResponseTipSetBlocks(t *testing.T) {
 	})
 }
 
+// Sync persists every compacted message, including entries that no block references.
+func TestProcessResponseRejectsNilMessages(t *testing.T) {
+	tipsets := []*types.TipSet{mock.TipSet(mkTipSetBlocks(t, 1)...)}
+	req := &Request{Head: tipsets[0].Cids(), Length: 1, Options: Messages}
+	c := &client{}
+	process := func(bls []*types.Message, secpk []*types.SignedMessage) error {
+		msgs := &CompactedMessages{
+			Bls:           bls,
+			BlsIncludes:   [][]uint64{{}},
+			Secpk:         secpk,
+			SecpkIncludes: [][]uint64{{}},
+		}
+		res := &Response{Status: Ok, Chain: []*BSTipSet{{Messages: msgs}}}
+		_, err := c.processResponse(req, res, tipsets)
+		return err
+	}
+
+	require.NoError(t, process(nil, nil))
+	t.Run("Secpk", func(t *testing.T) {
+		require.ErrorContains(t, process(nil, []*types.SignedMessage{nil}), "nil signed message")
+	})
+	t.Run("BLS", func(t *testing.T) {
+		require.ErrorContains(t, process([]*types.Message{nil}, nil), "nil BLS message")
+	})
+}
+
 func TestCollectChainSegmentRejectsInvalidParents(t *testing.T) {
 	ctx := context.Background()
 	bs := blockstore.NewMemory()
