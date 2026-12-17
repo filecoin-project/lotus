@@ -123,14 +123,14 @@ var runCmd = &cli.Command{
 				WalletBurst: 2,
 			}),
 			recapThreshold: cctx.Float64("captcha-threshold"),
-			guarded:        spamGuarded(),
+			unguarded:      !spamGuarded(),
 			box:            box,
 		}
-		if !h.guarded {
+		if h.unguarded {
 			log.Infof("build type %s: skipping reCAPTCHA and per-wallet and per-IP limits", buildconstants.BuildTypeString())
 		}
 		http.Handle("/", http.FileServer(box.HTTPBox()))
-		http.HandleFunc("/funds.html", prepFundsHtml(box, h.guarded))
+		http.HandleFunc("/funds.html", prepFundsHtml(box, !h.unguarded))
 		http.Handle("/send", h)
 		fmt.Printf("Open http://%s\n", cctx.String("front"))
 
@@ -192,8 +192,10 @@ type handler struct {
 
 	limiter        *Limiter
 	recapThreshold float64
-	guarded        bool
-	box            *rice.Box
+	// unguarded skips reCAPTCHA and the per-wallet and per-IP limits. It is
+	// false by default so a handler built without it stays guarded.
+	unguarded bool
+	box       *rice.Box
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -211,7 +213,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reqIP = h
 	}
 
-	if h.guarded {
+	if !h.unguarded {
 		capResp, err := VerifyToken(r.FormValue("g-recaptcha-response"), reqIP)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
@@ -251,7 +253,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if h.guarded {
+	if !h.unguarded {
 		// Limit based on wallet address
 		limiter := h.limiter.GetWalletLimiter(filecoinAddress.String())
 		if !limiter.Allow() {

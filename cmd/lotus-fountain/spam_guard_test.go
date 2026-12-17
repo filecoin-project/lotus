@@ -107,8 +107,8 @@ func TestUnguardedFaucetSkipsPerRequesterLimits(t *testing.T) {
 			WalletRate:  time.Hour,
 			WalletBurst: 1,
 		}),
-		guarded: false,
-		box:     rice.MustFindBox("site"),
+		unguarded: true,
+		box:       rice.MustFindBox("site"),
 	}
 
 	for i := 0; i < 3; i++ {
