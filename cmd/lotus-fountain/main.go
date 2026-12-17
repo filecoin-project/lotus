@@ -123,10 +123,14 @@ var runCmd = &cli.Command{
 				WalletBurst: 2,
 			}),
 			recapThreshold: cctx.Float64("captcha-threshold"),
+			guarded:        spamGuarded(),
 			box:            box,
 		}
+		if !h.guarded {
+			log.Infof("build type %s: skipping reCAPTCHA and per-wallet and per-IP limits", buildconstants.BuildTypeString())
+		}
 		http.Handle("/", http.FileServer(box.HTTPBox()))
-		http.HandleFunc("/funds.html", prepFundsHtml(box))
+		http.HandleFunc("/funds.html", prepFundsHtml(box, h.guarded))
 		http.Handle("/send", h)
 		fmt.Printf("Open http://%s\n", cctx.String("front"))
 
@@ -149,10 +153,29 @@ var runCmd = &cli.Command{
 	},
 }
 
-func prepFundsHtml(box *rice.Box) http.HandlerFunc {
+// spamGuarded reports whether this build's faucet requires reCAPTCHA and
+// enforces per-wallet and per-IP rate limits. Only mainnet and calibnet builds
+// do, so devnet faucets such as butterflynet can run without Google
+// credentials. The global rate limit still applies to every build and
+// protects the mpool.
+func spamGuarded() bool {
+	switch buildconstants.BuildType {
+	case buildconstants.BuildDefault, buildconstants.BuildMainnet, buildconstants.BuildCalibnet:
+		return true
+	default:
+		return false
+	}
+}
+
+func prepFundsHtml(box *rice.Box, guarded bool) http.HandlerFunc {
 	tmpl := template.Must(template.New("funds").Parse(box.MustString("funds.html")))
+	// An empty site key renders the form without reCAPTCHA.
+	siteKey := ""
+	if guarded {
+		siteKey = os.Getenv("RECAPTCHA_SITE_KEY")
+	}
 	return func(w http.ResponseWriter, r *http.Request) {
-		err := tmpl.Execute(w, os.Getenv("RECAPTCHA_SITE_KEY"))
+		err := tmpl.Execute(w, siteKey)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
@@ -169,6 +192,7 @@ type handler struct {
 
 	limiter        *Limiter
 	recapThreshold float64
+	guarded        bool
 	box            *rice.Box
 }
 
@@ -187,16 +211,18 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reqIP = h
 	}
 
-	capResp, err := VerifyToken(r.FormValue("g-recaptcha-response"), reqIP)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
+	if h.guarded {
+		capResp, err := VerifyToken(r.FormValue("g-recaptcha-response"), reqIP)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
 
-	if !capResp.Success || capResp.Score < h.recapThreshold {
-		log.Infow("spam", "capResp", capResp)
-		http.Error(w, "spam protection", http.StatusUnprocessableEntity)
-		return
+		if !capResp.Success || capResp.Score < h.recapThreshold {
+			log.Infow("spam", "capResp", capResp)
+			http.Error(w, "spam protection", http.StatusUnprocessableEntity)
+			return
+		}
 	}
 
 	addressInput := r.FormValue("address")
@@ -225,22 +251,24 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Limit based on wallet address
-	limiter := h.limiter.GetWalletLimiter(filecoinAddress.String())
-	if !limiter.Allow() {
-		http.Error(w, http.StatusText(http.StatusTooManyRequests)+": wallet limit\nYou can request tFIL every 2 hours.", http.StatusTooManyRequests)
-		return
-	}
+	if h.guarded {
+		// Limit based on wallet address
+		limiter := h.limiter.GetWalletLimiter(filecoinAddress.String())
+		if !limiter.Allow() {
+			http.Error(w, http.StatusText(http.StatusTooManyRequests)+": wallet limit\nYou can request tFIL every 2 hours.", http.StatusTooManyRequests)
+			return
+		}
 
-	// Limit based on IP
-	if i := net.ParseIP(reqIP); i != nil && i.IsLoopback() {
-		log.Errorf("rate limiting localhost: %s", reqIP)
-	}
+		// Limit based on IP
+		if i := net.ParseIP(reqIP); i != nil && i.IsLoopback() {
+			log.Errorf("rate limiting localhost: %s", reqIP)
+		}
 
-	limiter = h.limiter.GetIPLimiter(reqIP)
-	if !limiter.Allow() {
-		http.Error(w, http.StatusText(http.StatusTooManyRequests)+": IP limit", http.StatusTooManyRequests)
-		return
+		limiter = h.limiter.GetIPLimiter(reqIP)
+		if !limiter.Allow() {
+			http.Error(w, http.StatusText(http.StatusTooManyRequests)+": IP limit", http.StatusTooManyRequests)
+			return
+		}
 	}
 
 	// General limiter to allow throttling all messages that can make it into the mpool
