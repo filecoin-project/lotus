@@ -365,6 +365,9 @@ func (e *ethGas) EthCall(ctx context.Context, tx ethtypes.EthCall, blkParam etht
 		// codec (ErrExecutionReverted, ErrResourceUnavailable, ErrNullRound).
 		return nil, err
 	}
+	if invokeResult.MsgRct.ExitCode.IsError() {
+		return nil, api.NewErrExecutionRevertedFromResult(invokeResult)
+	}
 
 	if msg.To == builtintypes.EthereumAddressManagerActorAddr {
 		return ethtypes.EthBytes{}, nil
@@ -416,10 +419,6 @@ func (e *ethGas) applyMessage(ctx context.Context, msg *types.Message, tsk types
 		if err != nil {
 			return nil, xerrors.Errorf("ApplyOnStateWithGasSkipSenderValidation failed: %w", err)
 		}
-	}
-
-	if res.MsgRct.ExitCode.IsError() {
-		return nil, api.NewErrExecutionRevertedFromResult(res)
 	}
 
 	return res, nil
@@ -637,6 +636,10 @@ func (g gasRewardSorter) Less(i, j int) bool {
 }
 
 type EthGasDisabled struct{}
+
+func (EthGasDisabled) EthDebugTraceCall(context.Context, ethtypes.EthCall, ethtypes.EthBlockNumberOrHash, ethtypes.EthDebugTraceCallOptions) (*ethtypes.EthCallFrame, error) {
+	return nil, ErrModuleDisabled
+}
 
 func (EthGasDisabled) EthBaseFee(ctx context.Context) (ethtypes.EthBigInt, error) {
 	return ethtypes.EthBigInt{}, ErrModuleDisabled

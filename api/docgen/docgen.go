@@ -452,6 +452,16 @@ func init() {
 	addExample(&ethTraceFilterCriteria)
 	addExample(ethTraceFilterCriteria)
 
+	addExample(ethtypes.EthDebugTraceCallOptions{Tracer: "callTracer"})
+	addExample(&ethtypes.EthCallFrame{
+		Type:    "CALL",
+		From:    ethaddr,
+		To:      &ethaddr,
+		Gas:     ethtypes.EthUint64(1000000),
+		GasUsed: ethtypes.EthUint64(21000),
+		Input:   ethtypes.EthBytes{},
+	})
+
 	percent := types.Percent(123)
 	addExample(percent)
 	addExample(&percent)

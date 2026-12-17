@@ -40,6 +40,8 @@ type FullNodeMethods struct {
 
 	EthChainId func(p0 context.Context) (ethtypes.EthUint64, error) `perm:"read"`
 
+	EthDebugTraceCall func(p0 context.Context, p1 ethtypes.EthCall, p2 ethtypes.EthBlockNumberOrHash, p3 ethtypes.EthDebugTraceCallOptions) (*ethtypes.EthCallFrame, error) `perm:"read"`
+
 	EthEstimateGas func(p0 context.Context, p1 jsonrpc.RawParams) (ethtypes.EthUint64, error) `perm:"read"`
 
 	EthFeeHistory func(p0 context.Context, p1 jsonrpc.RawParams) (ethtypes.EthFeeHistory, error) `perm:"read"`
@@ -158,6 +160,8 @@ type GatewayMethods struct {
 	EthCall func(p0 context.Context, p1 ethtypes.EthCall, p2 ethtypes.EthBlockNumberOrHash) (ethtypes.EthBytes, error) ``
 
 	EthChainId func(p0 context.Context) (ethtypes.EthUint64, error) ``
+
+	EthDebugTraceCall func(p0 context.Context, p1 ethtypes.EthCall, p2 ethtypes.EthBlockNumberOrHash, p3 ethtypes.EthDebugTraceCallOptions) (*ethtypes.EthCallFrame, error) ``
 
 	EthEstimateGas func(p0 context.Context, p1 jsonrpc.RawParams) (ethtypes.EthUint64, error) ``
 
@@ -333,6 +337,17 @@ func (s *FullNodeStruct) EthChainId(p0 context.Context) (ethtypes.EthUint64, err
 
 func (s *FullNodeStub) EthChainId(p0 context.Context) (ethtypes.EthUint64, error) {
 	return *new(ethtypes.EthUint64), ErrNotSupported
+}
+
+func (s *FullNodeStruct) EthDebugTraceCall(p0 context.Context, p1 ethtypes.EthCall, p2 ethtypes.EthBlockNumberOrHash, p3 ethtypes.EthDebugTraceCallOptions) (*ethtypes.EthCallFrame, error) {
+	if s.Internal.EthDebugTraceCall == nil {
+		return nil, ErrNotSupported
+	}
+	return s.Internal.EthDebugTraceCall(p0, p1, p2, p3)
+}
+
+func (s *FullNodeStub) EthDebugTraceCall(p0 context.Context, p1 ethtypes.EthCall, p2 ethtypes.EthBlockNumberOrHash, p3 ethtypes.EthDebugTraceCallOptions) (*ethtypes.EthCallFrame, error) {
+	return nil, ErrNotSupported
 }
 
 func (s *FullNodeStruct) EthEstimateGas(p0 context.Context, p1 jsonrpc.RawParams) (ethtypes.EthUint64, error) {
@@ -938,6 +953,17 @@ func (s *GatewayStruct) EthChainId(p0 context.Context) (ethtypes.EthUint64, erro
 
 func (s *GatewayStub) EthChainId(p0 context.Context) (ethtypes.EthUint64, error) {
 	return *new(ethtypes.EthUint64), ErrNotSupported
+}
+
+func (s *GatewayStruct) EthDebugTraceCall(p0 context.Context, p1 ethtypes.EthCall, p2 ethtypes.EthBlockNumberOrHash, p3 ethtypes.EthDebugTraceCallOptions) (*ethtypes.EthCallFrame, error) {
+	if s.Internal.EthDebugTraceCall == nil {
+		return nil, ErrNotSupported
+	}
+	return s.Internal.EthDebugTraceCall(p0, p1, p2, p3)
+}
+
+func (s *GatewayStub) EthDebugTraceCall(p0 context.Context, p1 ethtypes.EthCall, p2 ethtypes.EthBlockNumberOrHash, p3 ethtypes.EthDebugTraceCallOptions) (*ethtypes.EthCallFrame, error) {
+	return nil, ErrNotSupported
 }
 
 func (s *GatewayStruct) EthEstimateGas(p0 context.Context, p1 jsonrpc.RawParams) (ethtypes.EthUint64, error) {

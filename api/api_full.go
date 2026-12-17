@@ -917,6 +917,14 @@ type FullNode interface {
 	EthEstimateGas(ctx context.Context, p jsonrpc.RawParams) (ethtypes.EthUint64, error)                                 //perm:read
 	EthCall(ctx context.Context, tx ethtypes.EthCall, blkParam ethtypes.EthBlockNumberOrHash) (ethtypes.EthBytes, error) //perm:read
 
+	// EthDebugTraceCall simulates a call at the selected block and returns its callTracer frames.
+	// Set tracer to "callTracer". Execution failures are recorded in the frames.
+	// The timeout defaults to 5s and may be shortened. Set onlyTopCall to omit child frames.
+	// Gas is measured in Filecoin units. Successful creation frames omit runtime bytecode.
+	// State and block overrides, opcode tracing and per-frame logs are unsupported.
+	// Maps to JSON-RPC method: "debug_traceCall".
+	EthDebugTraceCall(ctx context.Context, tx ethtypes.EthCall, blkParam ethtypes.EthBlockNumberOrHash, opts ethtypes.EthDebugTraceCallOptions) (*ethtypes.EthCallFrame, error) //perm:read
+
 	EthSendRawTransaction(ctx context.Context, rawTx ethtypes.EthBytes) (ethtypes.EthHash, error) //perm:read
 	// EthSendRawTransactionUntrusted sends a transaction from an untrusted source, using MpoolPushUntrusted to submit the message.
 	EthSendRawTransactionUntrusted(ctx context.Context, rawTx ethtypes.EthBytes) (ethtypes.EthHash, error) //perm:read

@@ -31,6 +31,7 @@ func CreateEthRPCAliases(as apitypes.Aliaser) {
 	as.AliasMethod("eth_sendRawTransaction", "Filecoin.EthSendRawTransaction")
 	as.AliasMethod("eth_estimateGas", "Filecoin.EthEstimateGas")
 	as.AliasMethod("eth_call", "Filecoin.EthCall")
+	as.AliasMethod("debug_traceCall", "Filecoin.EthDebugTraceCall")
 
 	as.AliasMethod("eth_getLogs", "Filecoin.EthGetLogs")
 	as.AliasMethod("eth_getFilterChanges", "Filecoin.EthGetFilterChanges")
