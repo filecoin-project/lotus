@@ -84,7 +84,10 @@ func (f *eventFilter) CollectEvents(ctx context.Context, te *TipSetEvents, rever
 		return xerrors.Errorf("load executed messages: %w", err)
 	}
 
-	eventCount := 0
+	// CollectedEvent.EventIdx counts the tipset's own events, the way the chain
+	// index numbers them, so a log keeps one index whichever path serves it.
+	// Events the resolver cannot address are left out of the count on both paths.
+	eventIdx := 0
 
 	for msgIdx, em := range ems {
 		for _, ev := range em.Events() {
@@ -93,6 +96,8 @@ func (f *eventFilter) CollectEvents(ctx context.Context, te *TipSetEvents, rever
 				// not an address we will be able to match against
 				continue
 			}
+			evIdx := eventIdx
+			eventIdx++
 
 			if !f.matchAddress(addr) {
 				continue
@@ -105,7 +110,7 @@ func (f *eventFilter) CollectEvents(ctx context.Context, te *TipSetEvents, rever
 			cev := &index.CollectedEvent{
 				Entries:     ev.Entries,
 				EmitterAddr: addr,
-				EventIdx:    eventCount,
+				EventIdx:    evIdx,
 				Reverted:    revert,
 				Height:      te.msgTs.Height(),
 				TipSetKey:   te.msgTs.Key(),
@@ -127,7 +132,6 @@ func (f *eventFilter) CollectEvents(ctx context.Context, te *TipSetEvents, rever
 			}
 			f.collected = append(f.collected, cev)
 			f.mu.Unlock()
-			eventCount++
 		}
 	}
 
