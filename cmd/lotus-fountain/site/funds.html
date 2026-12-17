@@ -4,12 +4,14 @@
     <title>Send Testnet FIL - Filecoin Calibration Faucet</title>
     <link rel="stylesheet" type="text/css" href="faucet-components.css">
     <meta charset="UTF-8">
+	{{ if . }}
 	<script src="https://www.google.com/recaptcha/api.js"></script>
 	<script>
    		function onSubmit(token) {
      	document.getElementById("funds-form").submit();
    	}
 	</script>
+	{{ end }}
     <script type="application/ld+json">
         [
             {
@@ -51,10 +53,14 @@
             <form action='/send' method='post' id='funds-form'>
                 <span>Enter destination address:</span>
                 <input type='text' name='address' style="width: 300px" placeholder="Enter t0/1/2/3/4 or 0xETH">
+				{{ if . }}
 				<button class="g-recaptcha" 
 						data-sitekey="{{ . }}"
 						data-callback='onSubmit' 
 						data-action='submit'>Send Funds</button>
+				{{ else }}
+				<button type='submit'>Send Funds</button>
+				{{ end }}
             </form>
         </div>
     </div>
