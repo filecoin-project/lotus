@@ -88,8 +88,8 @@ const UpgradeFireHorseHeight = -32
 
 const UpgradeSolsticeHeight = -33
 
-// NV30: 2026-12-16T12:00:00Z, with genesis pinned at 2026-12-16T02:00:00Z (run B).
-const UpgradeXxHeight = 1200
+// NV30: 2026-12-17T13:30:00Z, with genesis pinned at 2026-12-17T19:00:00Z (run C).
+const UpgradeXxHeight = 4800
 
 // SolsticeEpochsPerQuarter matches the quarter the SRA is deployed with: two hours on
 // butterflynet. The ramp runs nine of them.
