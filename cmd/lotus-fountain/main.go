@@ -186,20 +186,40 @@ func (h *handler) routes() (http.Handler, error) {
 	return mux, nil
 }
 
+// remoteIP returns the address a request is rate limited and captcha-verified
+// under. A client can send any X-Real-IP it likes, so the header is only
+// honoured when the peer could be a reverse proxy that set it: a loopback,
+// private or link-local address. The address is returned in parsed form, so one
+// caller cannot spell its own address several ways and hold several rate-limit
+// buckets.
+func remoteIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		log.Errorf("could not get ip from: %s, err: %s", r.RemoteAddr, err)
+		host = r.RemoteAddr
+	}
+
+	peer := net.ParseIP(host)
+	if peer == nil {
+		return host
+	}
+
+	if peer.IsLoopback() || peer.IsPrivate() || peer.IsLinkLocalUnicast() {
+		if forwarded := net.ParseIP(strings.TrimSpace(r.Header.Get("X-Real-IP"))); forwarded != nil {
+			return forwarded.String()
+		}
+	}
+
+	return peer.String()
+}
+
 func (h *handler) send(w http.ResponseWriter, r *http.Request, templates *template.Template) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "only POST is allowed", http.StatusBadRequest)
 		return
 	}
 
-	reqIP := r.Header.Get("X-Real-IP")
-	if reqIP == "" {
-		h, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			log.Errorf("could not get ip from: %s, err: %s", r.RemoteAddr, err)
-		}
-		reqIP = h
-	}
+	reqIP := remoteIP(r)
 
 	capResp, err := VerifyToken(r.FormValue("g-recaptcha-response"), reqIP)
 	if err != nil {
