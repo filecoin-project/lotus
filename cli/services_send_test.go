@@ -2,13 +2,16 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
 	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/filecoin-project/go-address"
+	"github.com/filecoin-project/go-jsonrpc"
 	"github.com/filecoin-project/go-state-types/big"
 	"github.com/filecoin-project/go-state-types/crypto"
 
@@ -214,4 +217,55 @@ func TestSendService(t *testing.T) {
 		assert.True(t, mm.Matches(proto))
 
 	})
+}
+
+func TestPublishMessageGasError(t *testing.T) {
+	sender, err := address.NewSecp256k1Address([]byte("sender"))
+	require.NoError(t, err)
+	id, err := address.NewIDAddress(100)
+	require.NoError(t, err)
+
+	gasError := &jsonrpc.JSONRPCError{Code: 1, Message: "gas estimation failed"}
+	for _, tc := range []struct {
+		name      string
+		gasErr    error
+		lookup    bool
+		lookupErr error
+		cancelled bool
+		wantHint  bool
+	}{
+		{name: "missing sender", gasErr: gasError, lookup: true, lookupErr: &api.ErrActorNotFound{}, wantHint: true},
+		{name: "sender exists", gasErr: gasError, lookup: true},
+		{name: "lookup fails", gasErr: gasError, lookup: true, lookupErr: errors.New("missing chain state")},
+		{name: "out of gas", gasErr: &api.ErrOutOfGas{}},
+		{name: "execution reverted", gasErr: &api.ErrExecutionReverted{Message: "execution reverted"}},
+		{name: "protocol error", gasErr: &jsonrpc.JSONRPCError{Code: -32602, Message: "invalid params"}},
+		{name: "transport error", gasErr: &jsonrpc.RPCConnectionError{}},
+		{name: "cancellation", gasErr: gasError, cancelled: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			srv, mockAPI := setupMockSrvcs(t)
+			proto := &api.MessagePrototype{Message: types.Message{From: sender, To: id}}
+			mockAPI.EXPECT().GasEstimateMessageGas(ctx, &proto.Message, nil, types.EmptyTSK).
+				DoAndReturn(func(context.Context, *types.Message, *api.MessageSendSpec, types.TipSetKey) (*types.Message, error) {
+					if tc.cancelled {
+						cancel()
+					}
+					return nil, tc.gasErr
+				})
+			if tc.lookup {
+				mockAPI.EXPECT().StateLookupID(ctx, sender, types.EmptyTSK).Return(id, tc.lookupErr)
+			}
+			_, _, err := srv.PublishMessage(ctx, proto, false)
+			if tc.wantHint {
+				require.ErrorContains(t, err, sender.String())
+				require.ErrorContains(t, err, "send FIL to it")
+				require.NotContains(t, err.Error(), tc.gasErr.Error())
+			} else {
+				require.ErrorIs(t, err, tc.gasErr)
+			}
+		})
+	}
 }
