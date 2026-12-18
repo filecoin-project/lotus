@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math/rand"
+	"slices"
 	"time"
 
 	"github.com/ipfs/go-cid"
@@ -252,11 +253,18 @@ func (c *client) processResponse(req *Request, res *Response, tipsets []*types.T
 
 	if options.IncludeMessages {
 		validRes.messages = make([]*CompactedMessages, resLength)
-		for i := 0; i < resLength; i++ {
-			if res.Chain[i].Messages == nil {
+		for i, tipset := range res.Chain {
+			msgs := tipset.Messages
+			if msgs == nil {
 				return nil, xerrors.Errorf("no messages included for tipset at height (head - %d)", i)
 			}
-			validRes.messages[i] = res.Chain[i].Messages
+			if j := slices.Index(msgs.Bls, nil); j >= 0 {
+				return nil, xerrors.Errorf("nil BLS message at index %d for tipset at height (head - %d)", j, i)
+			}
+			if j := slices.Index(msgs.Secpk, nil); j >= 0 {
+				return nil, xerrors.Errorf("nil signed message at index %d for tipset at height (head - %d)", j, i)
+			}
+			validRes.messages[i] = msgs
 		}
 
 		if options.IncludeHeaders {
