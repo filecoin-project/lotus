@@ -124,9 +124,9 @@ func (r *ResumableReader) Close() error {
 	return err
 }
 
-// Read resumes the download from the current position after any read error
-// other than context cancellation. It gives up after maxResumeAttempts
-// consecutive resumes that read nothing.
+// Read attempts to resume from the current position after a body read error
+// if the download is incomplete and the context is still active. It gives up
+// after maxResumeAttempts consecutive attempts without reading any bytes.
 func (r *ResumableReader) Read(p []byte) (int, error) {
 	if r.closed {
 		return 0, os.ErrClosed
@@ -255,8 +255,8 @@ func (r *ResumableReader) requestRange() (*body, bool, error) {
 	}
 }
 
-// checkContentRange checks a "bytes start-end/total" Content-Range resumes at
-// the current position of the same resource.
+// checkContentRange checks that a "bytes start-end/total" Content-Range starts
+// at the current read position and reports the original content length.
 func (r *ResumableReader) checkContentRange(cr string) error {
 	var start, end, total int64
 	if _, err := fmt.Sscanf(cr, "bytes %d-%d/%d", &start, &end, &total); err != nil {
