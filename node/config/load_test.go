@@ -283,3 +283,36 @@ func TestFromFileRunsEveryValidator(t *testing.T) {
 		SetValidate(ValidateIndexerRetentionSet), SetValidate(ValidateSplitstoreSet))
 	require.ErrorContains(t, err, "without ChainIndexer.GCRetentionEpochs")
 }
+
+func TestFindMovedFieldsNoAliasing(t *testing.T) {
+	type Sub struct {
+		Thing1 int `moved:"New.Thing1"`
+		Thing2 int `moved:"New.Thing2"`
+	}
+	type Inner struct {
+		Sub Sub
+	}
+	type Outer struct {
+		Inner Inner
+	}
+	type New struct {
+		Thing1 int
+		Thing2 int
+	}
+	type Cfg struct {
+		Outer Outer
+		New   New
+	}
+
+	raw := `
+	[Outer.Inner.Sub]
+	Thing1 = 101
+	Thing2 = 102
+	`
+	var warnings bytes.Buffer
+	v, err := FromReader(bytes.NewReader([]byte(raw)), &Cfg{New: New{Thing1: 42, Thing2: 800}}, SetWarningWriter(&warnings))
+	require.NoError(t, err)
+	require.Equal(t, New{Thing1: 101, Thing2: 102}, v.(*Cfg).New)
+	require.Contains(t, warnings.String(), "Outer.Inner.Sub.Thing1")
+	require.Contains(t, warnings.String(), "Outer.Inner.Sub.Thing2")
+}

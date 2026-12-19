@@ -169,15 +169,19 @@ func findMovedFields(path []string, val interface{}) []movedField {
 	}
 	for i := 0; i < t.NumField(); i++ {
 		field := t.Field(i)
+		fieldPath := make([]string, len(path)+1)
+		copy(fieldPath, path)
+		fieldPath[len(path)] = field.Name
+
 		// could also do a "deprecated" in here
 		if idx := field.Tag.Get("moved"); idx != "" && idx != "-" {
 			dep = append(dep, movedField{
-				Field:    append(path, field.Name),
+				Field:    fieldPath,
 				NewField: strings.Split(idx, "."),
 			})
 		}
 		if field.Type.Kind() == reflect.Struct && reflect.ValueOf(val).FieldByName(field.Name).IsValid() {
-			deps := findMovedFields(append(path, field.Name), reflect.ValueOf(val).FieldByName(field.Name).Interface())
+			deps := findMovedFields(fieldPath, reflect.ValueOf(val).FieldByName(field.Name).Interface())
 			dep = append(dep, deps...)
 		}
 	}
