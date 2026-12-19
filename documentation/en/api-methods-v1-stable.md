@@ -7013,7 +7013,7 @@ Response:
     "UpgradeGoldenWeekHeight": 10101,
     "UpgradeFireHorseHeight": 10101,
     "UpgradeSolsticeHeight": 10101,
-    "UpgradeXxHeight": 10101
+    "UpgradePonderosaHeight": 10101
   },
   "Eip155ChainID": 123,
   "GenesisTimestamp": 42

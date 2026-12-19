@@ -147,7 +147,7 @@ var UpgradeFireHorseHeight = abi.ChainEpoch(6052800)
 var UpgradeSolsticeHeight = abi.ChainEpoch(6470279)
 
 // NV30: activation epoch to be determined.
-var UpgradeXxHeight = UpgradeHeightUnscheduled
+var UpgradePonderosaHeight = UpgradeHeightUnscheduled
 
 // SolsticeEpochsPerQuarter matches the quarter the SRA is deployed with: a quarter of the
 // builtin-actors year, 31556925 seconds of 30 second epochs. The ramp runs nine of them.
@@ -196,10 +196,10 @@ func init() {
 	if os.Getenv("LOTUS_DISABLE_SOLSTICE") == "1" {
 		// Later upgrades must also be deferred, in order.
 		UpgradeSolsticeHeight = math.MaxInt64 - 2
-		UpgradeXxHeight = math.MaxInt64 - 1
+		UpgradePonderosaHeight = math.MaxInt64 - 1
 	}
-	if os.Getenv("LOTUS_DISABLE_XX") == "1" {
-		UpgradeXxHeight = math.MaxInt64 - 1
+	if os.Getenv("LOTUS_DISABLE_PONDEROSA") == "1" {
+		UpgradePonderosaHeight = math.MaxInt64 - 1
 	}
 
 	// NOTE: DO NOT change this unless you REALLY know what you're doing. This is not consensus critical, however,

@@ -89,7 +89,7 @@ const UpgradeFireHorseHeight = -32
 const UpgradeSolsticeHeight = -33
 
 // NV30: activation epoch to be determined.
-const UpgradeXxHeight = UpgradeHeightUnscheduled
+const UpgradePonderosaHeight = UpgradeHeightUnscheduled
 
 // SolsticeEpochsPerQuarter matches the quarter the SRA is deployed with: two hours on
 // butterflynet. The ramp runs nine of them.
