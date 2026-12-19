@@ -391,7 +391,7 @@ func DefaultUpgradeSchedule() stmgr.UpgradeSchedule {
 		}},
 		Expensive: true,
 	}, {
-		Height:    buildconstants.UpgradeXxHeight,
+		Height:    buildconstants.UpgradePonderosaHeight,
 		Network:   network.Version30,
 		Migration: UpgradeActorsV20,
 		PreMigrations: []stmgr.PreMigration{{

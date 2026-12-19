@@ -88,7 +88,7 @@ const UpgradeFireHorseHeight = -32
 
 const UpgradeSolsticeHeight = -33
 
-const UpgradeXxHeight = 50
+const UpgradePonderosaHeight = 50
 
 // SolsticeEpochsPerQuarter matches the quarter the SRA is deployed with: one day, as on
 // calibnet. The ramp runs nine of them.
