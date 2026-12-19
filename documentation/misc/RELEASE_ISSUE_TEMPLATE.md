@@ -79,6 +79,14 @@
 <!--{{if ne .NetworkUpgrade ""}}-->
 - [ ] Make sure all [Lotus dependencies are updated to the correct versions for the network upgrade](https://github.com/filecoin-project/lotus/blob/master/documentation/misc/Update_Dependencies_Lotus.md)
    - Link to Lotus PR:
+- [ ] Rename the `Xx` placeholder for nv{{.NetworkUpgrade}} to the upgrade's announced codename (see the scope discussion linked in Meta) before the first RC, so no release exposes the placeholder.
+   - Link to Lotus PR:
+   <!-- agent:
+   - The rename covers `UpgradeXxHeight`, `LOTUS_XX_HEIGHT` and `LOTUS_DISABLE_XX`; `UpgradeXxHeight` is also a field in the `StateGetNetworkParams` response. Follow https://github.com/filecoin-project/lotus/pull/13748.
+   - Run `make gen` afterwards to regenerate the API docs and OpenRPC schemas.
+   - Leave the placeholder instructions in `documentation/misc/Building_a_network_skeleton.md` unchanged.
+   - Target the branch holding the network upgrade work (for example `feat/nvXX`) if it hasn't merged to `master` yet.
+   -->
 <!--{{end}}-->
 - [ ] Open a PR with title `chore(release): v{{.Tag}} release process improvements` for improving future releases. It covers [RELEASE_ISSUE_TEMPLATE.md](https://github.com/filecoin-project/lotus/blob/master/documentation/misc/RELEASE_ISSUE_TEMPLATE.md) and anything else that would make the release process better, such as `cmd/release`, the `Makefile` or CI.
    - Link to PR:
