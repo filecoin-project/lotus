@@ -87,6 +87,14 @@
    - Leave the placeholder instructions in `documentation/misc/Building_a_network_skeleton.md` unchanged.
    - Target the branch holding the network upgrade work (for example `feat/nvXX`) if it hasn't merged to `master` yet.
    -->
+- [ ] Set the nv{{.NetworkUpgrade}} Calibration upgrade epoch (from the scope discussion linked in Meta) in `build/buildconstants/params_calibnet.go` before the RC that Calibration upgrades with, and list that PR under that RC's dependencies above.
+   - Link to Lotus PR:
+   <!-- agent:
+   - Check the epoch against the announced UTC time: Calibration's genesis is 1667326380 (2022-11-01T18:13:00Z) with 30-second epochs, so `date -u -r $((1667326380 + EPOCH*30))` on macOS (`date -u -d @...` on Linux) must print it.
+   - Replace the `UpgradeHeightUnscheduled` placeholder and its comment with the epoch and a `// YYYY-MM-DDTHH:MM:SSZ` comment, like the earlier upgrades in that file. The epoch must be greater than the previous upgrade's (`chain/stmgr/forks.go` rejects heights that don't strictly increase).
+   - Build and test with `-tags=calibnet` (for example `go test -tags=calibnet ./build/... ./chain/stmgr/...`); CI tests run only the default mainnet configuration, and the Docker workflow's calibnet image build runs only for PRs to `master` and release branches.
+   - Precedents: https://github.com/filecoin-project/lotus/pull/13809 (nv29) and https://github.com/filecoin-project/lotus/pull/14120 (nv30).
+   -->
 <!--{{end}}-->
 - [ ] Open a PR with title `chore(release): v{{.Tag}} release process improvements` for improving future releases. It covers [RELEASE_ISSUE_TEMPLATE.md](https://github.com/filecoin-project/lotus/blob/master/documentation/misc/RELEASE_ISSUE_TEMPLATE.md) and anything else that would make the release process better, such as `cmd/release`, the `Makefile` or CI.
    - Link to PR:
