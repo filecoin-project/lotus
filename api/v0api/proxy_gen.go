@@ -74,7 +74,7 @@ type FullNodeMethods struct {
 
 	ChainNotify func(p0 context.Context) (<-chan []*api.HeadChange, error) `perm:"read"`
 
-	ChainPutObj func(p0 context.Context, p1 blocks.Block) error ``
+	ChainPutObj func(p0 context.Context, p1 blocks.Block) error `perm:"admin"`
 
 	ChainReadObj func(p0 context.Context, p1 cid.Cid) ([]byte, error) `perm:"read"`
 
