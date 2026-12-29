@@ -259,6 +259,7 @@ OPTIONS:
    --confidence value        number of block confirmations to wait for (default: 5)
    --from value              specify where to send the message from (any address)
    --max-deals value         the maximum number of deals contained in each message (default: 20)
+   --scan-limit value        the maximum number of deals to collect when scanning market deals without explicit deal IDs; unlimited if unset (default: 0)
    --max-gas-fraction value  denominator of build.BlockGasLimit used as the per-message gas ceiling (default 4 = 1/4 block) (default: 4)
    --skip-wait-msg           skip to check the message status (default: false)
    --all-deals               settle all deals. only expired deals are calculated by default (default: false)

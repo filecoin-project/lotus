@@ -2027,6 +2027,35 @@ func GetMarketDealIDs(ctx context.Context, api v0api.FullNode, maddr address.Add
 	return dealIDs, nil
 }
 
+// ForEachMinerDeal calls cb for every storage market deal whose provider is
+// maddr, in ascending deal ID order. Iteration stops when cb returns an error.
+// Deals are read from the market's proposals array, so the walk includes deals
+// that ProviderSectors no longer references, such as expired deals left behind
+// when their sector was terminated.
+func ForEachMinerDeal(ctx context.Context, api v0api.FullNode, maddr address.Address, tsKey types.TipSetKey, cb func(abi.DealID, market.DealProposal) error) error {
+	minerID, err := api.StateLookupID(ctx, maddr, tsKey)
+	if err != nil {
+		return xerrors.Errorf("failed to lookup miner ID: %w", err)
+	}
+
+	marketState, err := loadMarketState(ctx, api, tsKey)
+	if err != nil {
+		return err
+	}
+
+	proposals, err := marketState.Proposals()
+	if err != nil {
+		return xerrors.Errorf("failed to load market proposals: %w", err)
+	}
+
+	return proposals.ForEach(func(id abi.DealID, proposal market.DealProposal) error {
+		if proposal.Provider != minerID && proposal.Provider != maddr {
+			return nil
+		}
+		return cb(id, proposal)
+	})
+}
+
 // getMinerActorID converts a miner address to its actor ID
 func getMinerActorID(ctx context.Context, api v0api.FullNode, maddr address.Address, tsKey types.TipSetKey) (abi.ActorID, error) {
 	// Convert miner address to ID address
