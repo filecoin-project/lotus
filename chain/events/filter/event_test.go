@@ -531,6 +531,86 @@ func TestEventFilterCollectEvents(t *testing.T) {
 	}
 }
 
+func TestEventFilterCollectEventsIndexesEventsWithinTipSet(t *testing.T) {
+	rng := pseudo.New(pseudo.NewSource(299792458))
+
+	const a1ID, a2ID = abi.ActorID(1), abi.ActorID(2)
+	a1 := randomF4Addr(t, rng)
+	a2 := randomF4Addr(t, rng)
+
+	addrMap := addressMap{}
+	addrMap.add(a1ID, a1)
+	addrMap.add(a2ID, a2)
+
+	ev := func(emitter abi.ActorID, typ string) *types.Event {
+		return fakeEvent(emitter, []kv{{k: "type", v: []byte(typ)}}, nil)
+	}
+
+	// Tipset event indices 0, 1, 2 come from the first message and 3, 4 from the
+	// second, so a filter on a1 alone must report 0, 2 and 4.
+	firstEvents := []*types.Event{ev(a1ID, "a"), ev(a2ID, "b"), ev(a1ID, "c")}
+	secondEvents := []*types.Event{ev(a2ID, "d"), ev(a1ID, "e")}
+
+	st := newStore()
+	ems := []executedMessage{
+		{
+			msg: fakeMessage(randomIDAddr(t, rng), randomIDAddr(t, rng)),
+			rct: fakeReceipt(t, rng, st, firstEvents),
+			evs: firstEvents,
+		},
+		{
+			msg: fakeMessage(randomIDAddr(t, rng), randomIDAddr(t, rng)),
+			rct: fakeReceipt(t, rng, st, secondEvents),
+			evs: secondEvents,
+		},
+	}
+
+	msgTs := fakeTipSet(t, rng, 14000, []cid.Cid{})
+	te := &TipSetEvents{
+		msgTs: msgTs,
+		rctTs: fakeTipSet(t, rng, 14001, msgTs.Cids()),
+		load: func(ctx context.Context, msgTs, rctTs *types.TipSet) ([]executedMessage, error) {
+			return ems, nil
+		},
+	}
+
+	type position struct {
+		eventIdx int
+		msgIdx   int
+	}
+	want := []position{{eventIdx: 0, msgIdx: 0}, {eventIdx: 2, msgIdx: 0}, {eventIdx: 4, msgIdx: 1}}
+
+	positions := func(evs []*index.CollectedEvent) []position {
+		out := make([]position, 0, len(evs))
+		for _, ev := range evs {
+			out = append(out, position{eventIdx: ev.EventIdx, msgIdx: ev.MsgIdx})
+		}
+		return out
+	}
+
+	t.Run("collected", func(t *testing.T) {
+		f := &eventFilter{minHeight: -1, maxHeight: -1, addresses: []address.Address{a1}}
+		require.NoError(t, f.CollectEvents(context.Background(), te, false, addrMap.ResolveAddress))
+		require.Equal(t, want, positions(f.TakeCollectedEvents(context.Background())))
+	})
+
+	t.Run("subscription", func(t *testing.T) {
+		f := &eventFilter{minHeight: -1, maxHeight: -1, addresses: []address.Address{a1}}
+		ch := make(chan interface{}, len(firstEvents)+len(secondEvents))
+		f.SetSubChannel(ch)
+		require.NoError(t, f.CollectEvents(context.Background(), te, false, addrMap.ResolveAddress))
+		close(ch)
+
+		var sent []*index.CollectedEvent
+		for v := range ch {
+			cev, ok := v.(*index.CollectedEvent)
+			require.True(t, ok)
+			sent = append(sent, cev)
+		}
+		require.Equal(t, want, positions(sent))
+	})
+}
+
 type kv struct {
 	k string
 	v []byte
