@@ -29,16 +29,21 @@ func (rs *readSeekerFromReaderAt) Read(p []byte) (n int, err error) {
 }
 
 func (rs *readSeekerFromReaderAt) Seek(offset int64, whence int) (int64, error) {
+	var pos int64
 	switch whence {
 	case io.SeekStart:
-		rs.pos = offset
+		pos = offset
 	case io.SeekCurrent:
-		rs.pos += offset
+		pos = rs.pos + offset
 	case io.SeekEnd:
 		return 0, io.ErrUnexpectedEOF
 	default:
 		return 0, os.ErrInvalid
 	}
+	if pos < 0 {
+		return 0, os.ErrInvalid
+	}
+	rs.pos = pos
 
 	return rs.pos, nil
 }
