@@ -64,15 +64,10 @@ var (
 // See TipSetSelector.
 type TipSetTag string
 
-// TipSetSelector captures the selection criteria for a tipset.
-//
-// The supported criterion for selection is one of the following:
+// TipSetSelector selects a tipset using exactly one of the following criteria:
 //   - Key: the tipset key, see TipSetKey.
 //   - Height: the tipset height with an optional fallback to non-null parent, see TipSetHeight.
 //   - Tag: the tipset tag: "latest", "finalized" or "safe", see TipSetTags.
-//
-// At most, one such criterion can be specified at a time. Otherwise, the
-// criterion is considered to be invalid. See Validate.
 //
 // Experimental: This API is experimental and may change without notice.
 type TipSetSelector struct {
@@ -81,10 +76,8 @@ type TipSetSelector struct {
 	Tag    *TipSetTag    `json:"tag,omitempty"`
 }
 
-// Validate ensures that the TipSetSelector is valid. It checks that only one of
-// the selection criteria is specified. If no criteria are specified, it returns
-// nil, indicating that the default selection criteria should be used as defined
-// by the Lotus API Specification.
+// Validate returns an error if the selector is empty, specifies more than
+// one criterion, or specifies an invalid height.
 func (tss TipSetSelector) Validate() error {
 	var criteria int
 	if tss.Key != nil {
@@ -124,10 +117,8 @@ type TipSetHeight struct {
 	Anchor   *TipSetAnchor   `json:"anchor,omitempty"`
 }
 
-// Validate ensures that the TipSetHeight is valid. It checks that the height is
-// not negative and the Anchor is valid.
-//
-// A nil or a zero-valued height is considered to be valid.
+// Validate checks that At points to a non-negative epoch and that the
+// optional Anchor is valid.
 func (tsh TipSetHeight) Validate() error {
 	if tsh.At == nil {
 		return xerrors.New("invalid tipset height: at epoch must be specified")
