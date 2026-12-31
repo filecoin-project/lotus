@@ -2,6 +2,8 @@ package store
 
 import (
 	"fmt"
+	"runtime"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -118,6 +120,38 @@ func TestWeightedQuickSelect(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestWeightedQuickSelectConcurrent covers the pivot source: ComputeBaseFee
+// reaches WeightedQuickSelect from several goroutines at once, so the source has
+// to be safe for concurrent use. Run with -race to catch one that is not.
+func TestWeightedQuickSelectConcurrent(t *testing.T) {
+	const premiumCount = 64
+	const limit = int64(1_000_000_000)
+
+	premiums := make([]abi.TokenAmount, premiumCount)
+	limits := make([]int64, premiumCount)
+	for i := range premiums {
+		premiums[i] = big.NewInt(int64(i + 1))
+		limits[i] = limit
+	}
+	// The gas limits are equal, so this index sits in the 52nd highest premium's
+	// share of the tipset gas whichever pivots are drawn.
+	index := 51 * limit
+	expected := big.NewInt(premiumCount - 51).String()
+
+	var wg sync.WaitGroup
+	for i := 0; i < runtime.GOMAXPROCS(0)+1; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 200; j++ {
+				got := WeightedQuickSelect(premiums, limits, index)
+				assert.Equal(t, expected, got.String())
+			}
+		}()
+	}
+	wg.Wait()
 }
 
 // TestNextBaseFeeFromPremium tests the BaseFee_next formula:

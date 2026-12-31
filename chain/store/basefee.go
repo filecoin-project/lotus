@@ -2,8 +2,7 @@ package store
 
 import (
 	"context"
-	"math/rand"
-	"time"
+	"math/rand/v2"
 
 	"github.com/ipfs/go-cid"
 	"golang.org/x/xerrors"
@@ -145,14 +144,20 @@ func nextBaseFeeFromPremium(baseFee, premiumP abi.TokenAmount) abi.TokenAmount {
 	)
 }
 
-var selectRand = rand.New(rand.NewSource(time.Now().UnixNano()))
-
 type RandInt interface {
 	Intn(n int) int
 }
 
+// globalRandInt draws pivots from math/rand/v2's top-level generator. Base fee
+// computation runs in several goroutines at once (one per block in
+// consensus.CommonBlkChecks, the message pool, eth_baseFee), so the pivot
+// source has to be safe for concurrent use.
+type globalRandInt struct{}
+
+func (globalRandInt) Intn(n int) int { return rand.IntN(n) }
+
 func WeightedQuickSelect(premiums []abi.TokenAmount, limits []int64, index int64) abi.TokenAmount {
-	return weightedQuickSelect(premiums, limits, index, selectRand)
+	return weightedQuickSelect(premiums, limits, index, globalRandInt{})
 }
 
 func weightedQuickSelect(premiums []abi.TokenAmount, limits []int64, index int64, randImpl RandInt) abi.TokenAmount {
