@@ -1348,7 +1348,7 @@ Response:
 ChainPutObj puts and object into the blockstore
 
 
-Perms: 
+Perms: admin
 
 Inputs:
 ```json

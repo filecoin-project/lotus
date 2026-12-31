@@ -110,7 +110,7 @@ type FullNode interface {
 	ChainDeleteObj(context.Context, cid.Cid) error //perm:admin
 
 	// ChainPutObj puts and object into the blockstore
-	ChainPutObj(context.Context, blocks.Block) error
+	ChainPutObj(context.Context, blocks.Block) error //perm:admin
 
 	// ChainHasObj checks if a given CID exists in the chain blockstore.
 	ChainHasObj(context.Context, cid.Cid) (bool, error) //perm:read
