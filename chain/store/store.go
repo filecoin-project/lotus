@@ -898,8 +898,8 @@ func (cs *ChainStore) Contains(ctx context.Context, ts *types.TipSet) (bool, err
 	return true, nil
 }
 
-// GetBlock fetches a BlockHeader with the supplied CID. It returns
-// blockstore.ErrNotFound if the block was not found in the BlockStore.
+// GetBlock loads the block header for c from the local chain blockstore.
+// Use ipld.IsNotFound to check for a missing block.
 func (cs *ChainStore) GetBlock(ctx context.Context, c cid.Cid) (*types.BlockHeader, error) {
 	var blk *types.BlockHeader
 	err := cs.chainLocalBlockstore.View(ctx, c, func(b []byte) (err error) {
@@ -968,14 +968,11 @@ func (cs *ChainStore) IsAncestorOf(ctx context.Context, a, b *types.TipSet) (boo
 	return target.Equals(a), nil
 }
 
-// ReorgOps takes two tipsets (which can be at different heights), and walks
-// their corresponding chains backwards one step at a time until we find
-// a common ancestor. It then returns the respective chain segments that fork
-// from the identified ancestor, in reverse order, where the first element of
-// each slice is the supplied tipset, and the last element is the common
-// ancestor.
+// ReorgOps returns the branches from a and b in descending height order.
+// Both slices exclude the common ancestor. If either input is the common
+// ancestor, its slice is empty.
 //
-// If an error happens along the way, we return the error with nil slices.
+// On error, both slices are nil.
 func (cs *ChainStore) ReorgOps(ctx context.Context, a, b *types.TipSet) ([]*types.TipSet, []*types.TipSet, error) {
 	return ReorgOps(ctx, cs.LoadTipSet, a, b)
 }
