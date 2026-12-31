@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/ipfs/go-cid"
 	"github.com/ipfs/go-datastore"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/filecoin-project/lotus/api"
 	"github.com/filecoin-project/lotus/blockstore"
+	"github.com/filecoin-project/lotus/chain/events/filter"
 	"github.com/filecoin-project/lotus/chain/index"
 	"github.com/filecoin-project/lotus/chain/store"
 	"github.com/filecoin-project/lotus/chain/types"
@@ -325,5 +327,32 @@ func TestEthTxHashFromMessageCidReadErrors(t *testing.T) {
 			require.ErrorIs(t, err, unsignedErr)
 			require.ErrorContains(t, err, c.String())
 		})
+	}
+}
+
+// A stopped subscription has no reader for its channel, so stop must clear it
+// on the filters feeding it: a collector parked in that send holds the filter
+// manager lock that uninstalling the filter needs.
+func TestEthSubscriptionStopClearsFilterSubChannels(t *testing.T) {
+	f := &filter.MemPoolFilter{}
+	sub := &ethSubscription{
+		in:              make(chan interface{}),
+		quit:            func() {},
+		filters:         []filter.Filter{f},
+		uninstallFilter: func(context.Context, filter.Filter) error { return nil },
+	}
+	f.SetSubChannel(sub.in)
+
+	sub.stop()
+
+	collected := make(chan struct{})
+	go func() {
+		defer close(collected)
+		f.CollectMessage(context.Background(), &types.SignedMessage{})
+	}()
+	select {
+	case <-collected:
+	case <-time.After(30 * time.Second):
+		t.Fatal("CollectMessage blocked on the stopped subscription channel")
 	}
 }

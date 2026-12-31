@@ -12,6 +12,13 @@ import (
 	"github.com/filecoin-project/lotus/chain/types"
 )
 
+// Filter collects chain data for one RPC filter or subscription.
+//
+// While a subscription channel is set, collection delivers to it instead of
+// buffering. The subscriber owns the channel and must call ClearSubChannel once
+// it stops reading: a collector parked in a send to a full channel is released
+// by that call, and the filter manager driving it cannot make progress until it
+// is.
 type Filter interface {
 	ID() types.FilterID
 	LastTaken() time.Time
