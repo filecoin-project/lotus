@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -104,6 +105,10 @@ func ActorDealSettlementCmd(getActor ActorAddressGetter) *cli.Command {
 				Value: 20,
 			},
 			&cli.IntFlag{
+				Name:  "scan-limit",
+				Usage: "the maximum number of deals to collect when scanning market deals without explicit deal IDs; unlimited if unset",
+			},
+			&cli.IntFlag{
 				Name:  "max-gas-fraction",
 				Usage: "denominator of build.BlockGasLimit used as the per-message gas ceiling (default 4 = 1/4 block)",
 				Value: 4,
@@ -153,6 +158,17 @@ func ActorDealSettlementCmd(getActor ActorAddressGetter) *cli.Command {
 				return err
 			}
 			alldeals := cctx.Bool("all-deals")
+			maxDeals := cctx.Int("max-deals")
+			if maxDeals <= 0 {
+				return xerrors.Errorf("--max-deals must be positive, got %d", maxDeals)
+			}
+			scanLimit := math.MaxInt
+			if cctx.IsSet("scan-limit") {
+				scanLimit = cctx.Int("scan-limit")
+				if scanLimit <= 0 {
+					return xerrors.Errorf("--scan-limit must be positive, got %d", scanLimit)
+				}
+			}
 
 			var (
 				dealIDs []uint64
@@ -198,25 +214,25 @@ func ActorDealSettlementCmd(getActor ActorAddressGetter) *cli.Command {
 					}
 				}
 			} else {
-				sectors, err := api.StateMinerSectors(ctx, maddr, nil, types.EmptyTSK)
-				if err != nil {
-					return xerrors.Errorf("Error getting StateMinerSectors for miner: %w", err)
-				}
 				wapi := &v0api.WrapperV1Full{FullNode: api}
-				for _, sector := range sectors {
-					data, err := lcli.GetMarketDealIDs(ctx, wapi, maddr, sector.SectorNumber, types.EmptyTSK)
-					if err != nil {
-						return xerrors.Errorf("Error getting all deals for miner: %w", err)
+				errScanLimit := errors.New("scan limit reached")
+				scanStopped := false
+				err := lcli.ForEachMinerDeal(ctx, wapi, maddr, types.EmptyTSK, func(deal abi.DealID, proposal marketactor.DealProposal) error {
+					if proposal.EndEpoch >= head.Height() && !alldeals {
+						return nil
 					}
-					for _, deal := range data {
-						marketDeal, err := api.StateMarketStorageDeal(ctx, deal, types.EmptyTSK)
-						if err != nil {
-							continue
-						}
-						if marketDeal.Proposal.EndEpoch < head.Height() || alldeals {
-							dealIDs = append(dealIDs, uint64(deal))
-						}
+					dealIDs = append(dealIDs, uint64(deal))
+					if len(dealIDs) >= scanLimit {
+						scanStopped = true
+						return errScanLimit
 					}
+					return nil
+				})
+				if err != nil && !errors.Is(err, errScanLimit) {
+					return xerrors.Errorf("Error getting deals for miner: %w", err)
+				}
+				if scanStopped {
+					fmt.Printf("Stopped scanning market deals after collecting %d deals (--scan-limit); pass explicit deal IDs or increase --scan-limit to settle more.\n", len(dealIDs))
 				}
 			}
 
@@ -278,7 +294,7 @@ func ActorDealSettlementCmd(getActor ActorAddressGetter) *cli.Command {
 				return estimatedMsg.GasLimit, nil
 			}
 
-			dealBatches, err := splitDealBatchesByGas(dealIDs, cctx.Int("max-deals"), estimate, gasCeiling)
+			dealBatches, err := splitDealBatchesByGas(dealIDs, maxDeals, estimate, gasCeiling)
 			if err != nil {
 				return err
 			}
