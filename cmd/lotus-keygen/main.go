@@ -61,24 +61,8 @@ func main() {
 		if cctx.IsSet("out") {
 			outFile = fmt.Sprintf("%s.key", cctx.String("out"))
 		}
-		fi, err := os.Create(outFile)
-		if err != nil {
+		if err := writeKeyFile(outFile, ki); err != nil {
 			return err
-		}
-		defer func() {
-			err2 := fi.Close()
-			if err == nil {
-				err = err2
-			}
-		}()
-
-		b, err := json.Marshal(ki) //nolint:gosec // writing the generated key is the purpose
-		if err != nil {
-			return err
-		}
-
-		if _, err := fi.Write(b); err != nil {
-			return fmt.Errorf("failed to write key info to file: %w", err)
 		}
 
 		fmt.Println("Generated new key: ", kaddr)
@@ -89,4 +73,19 @@ func main() {
 		fmt.Println(err)
 		os.Exit(1)
 	}
+}
+
+// writeKeyFile writes ki to path with owner-only permissions; the repo keystore
+// refuses to load a key file that is readable by group or other.
+func writeKeyFile(path string, ki *types.KeyInfo) error {
+	b, err := json.Marshal(ki) //nolint:gosec // writing the generated key is the purpose
+	if err != nil {
+		return err
+	}
+
+	if err := os.WriteFile(path, b, 0600); err != nil {
+		return fmt.Errorf("failed to write key info to file: %w", err)
+	}
+
+	return nil
 }
