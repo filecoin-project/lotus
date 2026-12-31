@@ -29,7 +29,7 @@ endif
 endif
 
 # These are kept up-to-date by "renovate.json5"
-GOLANGCI_LINT_VERSION=v2.15.0
+GOLANGCI_LINT_VERSION=v2.16.0
 ACTIONLINT_VERSION=v1.7.12
 
 # git modules that need to be loaded
