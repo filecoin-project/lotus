@@ -12,11 +12,57 @@ import (
 	"golang.org/x/xerrors"
 )
 
+const (
+	// maxByteStringLen is the longest key or value accepted when reading.
+	maxByteStringLen = 1 << 40
+
+	// byteStringChunk is how much readByteString allocates before any of the
+	// string's data has been read.
+	byteStringChunk = 1 << 20
+)
+
+// readByteString reads a CBOR byte string of at most maxByteStringLen bytes,
+// using scratch (at least 8 bytes) to decode the header. Lengths come from files
+// which may be corrupt, so the buffer grows with the data that is actually read.
+//
+// Truncated input is reported as an unwrapped io.EOF or io.ErrUnexpectedEOF,
+// which ReadBackup relies on to recognise a truncated log.
+func readByteString(r io.Reader, scratch []byte) ([]byte, error) {
+	maj, length, err := cbg.CborReadHeaderBuf(r, scratch)
+	if err != nil {
+		return nil, err
+	}
+
+	if maj != cbg.MajByteString {
+		return nil, xerrors.Errorf("expected byte string, got cbor major type %d", maj)
+	}
+
+	if length > maxByteStringLen {
+		return nil, xerrors.Errorf("byte string too long: %d bytes, max %d", length, uint64(maxByteStringLen))
+	}
+
+	buf := make([]byte, min(length, byteStringChunk))
+	if _, err := io.ReadFull(r, buf); err != nil {
+		return nil, err
+	}
+
+	for read := uint64(len(buf)); read < length; read = uint64(len(buf)) {
+		next := make([]byte, min(length, 2*read))
+		copy(next, buf)
+		if _, err := io.ReadFull(r, next[read:]); err != nil {
+			return nil, err
+		}
+		buf = next
+	}
+
+	return buf, nil
+}
+
 func ReadBackup(r io.Reader, cb func(key datastore.Key, value []byte, log bool) error) (bool, error) {
 	scratch := make([]byte, 9)
 
 	// read array[2](
-	if _, err := r.Read(scratch[:1]); err != nil {
+	if _, err := io.ReadFull(r, scratch[:1]); err != nil {
 		return false, xerrors.Errorf("reading array header: %w", err)
 	}
 
@@ -28,7 +74,7 @@ func ReadBackup(r io.Reader, cb func(key datastore.Key, value []byte, log bool) 
 	hr := io.TeeReader(r, hasher)
 
 	// read array[*](
-	if _, err := hr.Read(scratch[:1]); err != nil {
+	if _, err := io.ReadFull(hr, scratch[:1]); err != nil {
 		return false, xerrors.Errorf("reading array header: %w", err)
 	}
 
@@ -37,7 +83,7 @@ func ReadBackup(r io.Reader, cb func(key datastore.Key, value []byte, log bool) 
 	}
 
 	for {
-		if _, err := hr.Read(scratch[:1]); err != nil {
+		if _, err := io.ReadFull(hr, scratch[:1]); err != nil {
 			return false, xerrors.Errorf("reading tuple header: %w", err)
 		}
 
@@ -51,13 +97,13 @@ func ReadBackup(r io.Reader, cb func(key datastore.Key, value []byte, log bool) 
 			return false, xerrors.Errorf("expected array(2) header 0x82, got %x", scratch[0])
 		}
 
-		keyb, err := cbg.ReadByteArray(hr, 1<<40)
+		keyb, err := readByteString(hr, scratch)
 		if err != nil {
 			return false, xerrors.Errorf("reading key: %w", err)
 		}
 		key := datastore.NewKey(string(keyb))
 
-		value, err := cbg.ReadByteArray(hr, 1<<40)
+		value, err := readByteString(hr, scratch)
 		if err != nil {
 			return false, xerrors.Errorf("reading value: %w", err)
 		}

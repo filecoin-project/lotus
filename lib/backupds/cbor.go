@@ -69,38 +69,14 @@ func (t *Entry) UnmarshalCBOR(r io.Reader) error {
 
 	// t.Key ([]uint8) (slice)
 
-	maj, extra, err = cbg.CborReadHeaderBuf(br, scratch)
+	t.Key, err = readByteString(br, scratch)
 	if err != nil {
-		return err
-	}
-
-	if maj != cbg.MajByteString {
-		return fmt.Errorf("expected byte array")
-	}
-
-	if extra > 0 {
-		t.Key = make([]uint8, extra)
-	}
-
-	if _, err := io.ReadFull(br, t.Key[:]); err != nil {
 		return err
 	}
 	// t.Value ([]uint8) (slice)
 
-	maj, extra, err = cbg.CborReadHeaderBuf(br, scratch)
+	t.Value, err = readByteString(br, scratch)
 	if err != nil {
-		return err
-	}
-
-	if maj != cbg.MajByteString {
-		return fmt.Errorf("expected byte array")
-	}
-
-	if extra > 0 {
-		t.Value = make([]uint8, extra)
-	}
-
-	if _, err := io.ReadFull(br, t.Value[:]); err != nil {
 		return err
 	}
 	// t.Timestamp (int64) (int64)
