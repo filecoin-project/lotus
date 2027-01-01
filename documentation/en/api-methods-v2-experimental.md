@@ -9,6 +9,7 @@
   * [EthBlockNumber](#EthBlockNumber)
   * [EthCall](#EthCall)
   * [EthChainId](#EthChainId)
+  * [EthDebugTraceCall](#EthDebugTraceCall)
   * [EthEstimateGas](#EthEstimateGas)
   * [EthFeeHistory](#EthFeeHistory)
   * [EthGasPrice](#EthGasPrice)
@@ -624,6 +625,48 @@ Perms: read
 Inputs: `null`
 
 Response: `"0x5"`
+
+### EthDebugTraceCall
+EthDebugTraceCall simulates a call at the selected block and returns its callTracer frames.
+Set tracer to "callTracer". Execution failures are recorded in the frames.
+The timeout defaults to 5s and may be shortened. Set onlyTopCall to omit child frames.
+Gas is measured in Filecoin units. Successful creation frames omit runtime bytecode.
+State and block overrides, opcode tracing and per-frame logs are unsupported.
+Maps to JSON-RPC method: "debug_traceCall".
+
+
+Perms: read
+
+Inputs:
+```json
+[
+  {
+    "from": "0x5cbeecf99d3fdb3f25e309cc264f240bb0664031",
+    "to": "0x5cbeecf99d3fdb3f25e309cc264f240bb0664031",
+    "gas": "0x5",
+    "gasPrice": "0x0",
+    "maxFeePerGas": "0x0",
+    "value": "0x0",
+    "data": "0x07"
+  },
+  "string value",
+  {
+    "tracer": "callTracer"
+  }
+]
+```
+
+Response:
+```json
+{
+  "type": "CALL",
+  "from": "0x5cbeecf99d3fdb3f25e309cc264f240bb0664031",
+  "to": "0x5cbeecf99d3fdb3f25e309cc264f240bb0664031",
+  "gas": "0xf4240",
+  "gasUsed": "0x5208",
+  "input": "0x"
+}
+```
 
 ### EthEstimateGas
 EthEstimateGas estimates the gas required to execute a transaction.

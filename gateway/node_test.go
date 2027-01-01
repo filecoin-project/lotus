@@ -447,6 +447,38 @@ func TestGatewayEthBlockParamLookback(t *testing.T) {
 	}
 }
 
+func TestGatewayEthDebugTraceCallLookback(t *testing.T) {
+	lookbackTimestamp := uint64(time.Now().Unix()) - uint64(DefaultMaxLookbackDuration.Seconds())
+	genesisTS := generateTipSets(15, lookbackTimestamp-buildconstants.BlockDelaySecs*10)[0].MinTimestamp()
+	ctrl := gomock.NewController(t)
+	mockV1 := v1mocks.NewMockFullNode(ctrl)
+	mockV2 := v2mocks.NewMockFullNode(ctrl)
+	expectNetworkParams(mockV1, genesisTS)
+	gw := NewNode(mockV1, mockV2)
+
+	ctx := context.Background()
+	opts := ethtypes.EthDebugTraceCallOptions{Tracer: "callTracer"}
+	tx := ethtypes.EthCall{}
+	var recent, old ethtypes.EthBlockNumberOrHash
+	require.NoError(t, recent.UnmarshalJSON([]byte(`"0xd"`)))
+	require.NoError(t, old.UnmarshalJSON([]byte(`"0x1"`)))
+	want := &ethtypes.EthCallFrame{Type: "CALL"}
+	mockV1.EXPECT().EthDebugTraceCall(gomock.Any(), tx, recent, opts).Return(want, nil)
+	mockV2.EXPECT().EthDebugTraceCall(gomock.Any(), tx, recent, opts).Return(want, nil)
+
+	for _, trace := range []func(context.Context, ethtypes.EthCall, ethtypes.EthBlockNumberOrHash, ethtypes.EthDebugTraceCallOptions) (*ethtypes.EthCallFrame, error){
+		gw.v1Proxy.EthDebugTraceCall,
+		gw.v2Proxy.EthDebugTraceCall,
+	} {
+		result, err := trace(ctx, tx, recent, opts)
+		require.NoError(t, err)
+		require.Equal(t, want, result)
+
+		_, err = trace(ctx, tx, old, opts)
+		require.ErrorContains(t, err, "lookbacks of more than")
+	}
+}
+
 func TestGatewayEthEstimateGasLookback(t *testing.T) {
 	ctx := context.Background()
 

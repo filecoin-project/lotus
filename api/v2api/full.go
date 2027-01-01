@@ -423,6 +423,14 @@ type FullNode interface {
 	// Maps to JSON-RPC method: "eth_call".
 	EthCall(ctx context.Context, tx ethtypes.EthCall, blkParam ethtypes.EthBlockNumberOrHash) (ethtypes.EthBytes, error) //perm:read
 
+	// EthDebugTraceCall simulates a call at the selected block and returns its callTracer frames.
+	// Set tracer to "callTracer". Execution failures are recorded in the frames.
+	// The timeout defaults to 5s and may be shortened. Set onlyTopCall to omit child frames.
+	// Gas is measured in Filecoin units. Successful creation frames omit runtime bytecode.
+	// State and block overrides, opcode tracing and per-frame logs are unsupported.
+	// Maps to JSON-RPC method: "debug_traceCall".
+	EthDebugTraceCall(ctx context.Context, tx ethtypes.EthCall, blkParam ethtypes.EthBlockNumberOrHash, opts ethtypes.EthDebugTraceCallOptions) (*ethtypes.EthCallFrame, error) //perm:read
+
 	// EthEventsAPI methods
 
 	// EthGetLogs retrieves event logs matching given filter specification.

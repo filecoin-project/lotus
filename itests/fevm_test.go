@@ -260,6 +260,104 @@ func TestFEVMSimpleRevert(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestFEVMDebugTraceCallNestedRevert(t *testing.T) {
+	ctx, cancel, client := kit.SetupFEVMTest(t)
+	defer cancel()
+
+	_, calleeID := client.EVM().DeployContractFromFilename(ctx, "contracts/Errors.hex")
+	_, callerID := client.EVM().DeployContractFromFilename(ctx, "contracts/DelegatecallStorage.hex")
+	ethAddr := func(id address.Address) ethtypes.EthAddress {
+		actor, err := client.StateGetActor(ctx, id, types.EmptyTSK)
+		require.NoError(t, err)
+		require.NotNil(t, actor.DelegatedAddress)
+		addr, err := ethtypes.EthAddressFromFilecoinAddress(*actor.DelegatedAddress)
+		require.NoError(t, err)
+		return addr
+	}
+	callee, caller := ethAddr(calleeID), ethAddr(callerID)
+
+	// Errors has no setVars function, so the delegatecall reverts and the
+	// caller's require supplies the top-level revert reason.
+	input := append(kit.CalcFuncSignature("setVars(address,uint256)"), kit.EvmWordBytes(callee[:])...)
+	input = append(input, kit.EvmWordUint64(7)...)
+	call := ethtypes.EthCall{To: &caller, Data: input}
+	_, err := client.EthCall(ctx, call, ethtypes.NewEthBlockNumberOrHashFromPredefined("latest"))
+	require.ErrorContains(t, err, "Error message: Delegatecall failed")
+
+	type frame struct {
+		Type         string
+		From         ethtypes.EthAddress
+		To           ethtypes.EthAddress
+		Input        ethtypes.EthBytes
+		Output       ethtypes.EthBytes
+		GasUsed      ethtypes.EthUint64
+		Error        string
+		RevertReason string
+		Calls        []frame
+	}
+	request := func(t *testing.T, version int, tx ethtypes.EthCall, options string) (*frame, json.RawMessage) {
+		t.Helper()
+		params, err := json.Marshal([]any{tx, "latest", json.RawMessage(options)})
+		require.NoError(t, err)
+		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"debug_traceCall","params":%s}`, params)
+		_, raw := client.DoRawRPCRequest(t, version, body)
+		var response struct {
+			Result *frame
+			Error  json.RawMessage
+		}
+		require.NoError(t, json.Unmarshal(raw, &response), "%s", raw)
+		return response.Result, response.Error
+	}
+	for _, version := range []int{1, 2} {
+		t.Run(fmt.Sprintf("v%d", version), func(t *testing.T) {
+			result, rpcErr := request(t, version, call, `{"tracer":"callTracer"}`)
+			require.Empty(t, rpcErr, "%s", rpcErr)
+			require.NotNil(t, result)
+			require.Equal(t, "CALL", result.Type)
+			require.Equal(t, ethtypes.EthAddress{}, result.From)
+			require.Equal(t, caller, result.To)
+			require.Equal(t, ethtypes.EthBytes(input), result.Input)
+			require.Positive(t, result.GasUsed)
+			require.Equal(t, "execution reverted", result.Error)
+			require.Equal(t, "Error message: Delegatecall failed", result.RevertReason)
+			require.NotEmpty(t, result.Output)
+			require.Len(t, result.Calls, 1)
+			child := result.Calls[0]
+			require.Equal(t, "DELEGATECALL", child.Type)
+			require.Equal(t, caller, child.From)
+			require.Equal(t, callee, child.To)
+			require.Equal(t, "execution reverted", child.Error)
+
+			top, rpcErr := request(t, version, call, `{"tracer":"callTracer","tracerConfig":{"onlyTopCall":true}}`)
+			require.Empty(t, rpcErr, "%s", rpcErr)
+			require.NotNil(t, top)
+			require.Empty(t, top.Calls)
+			require.Equal(t, result.RevertReason, top.RevertReason)
+
+			getter := ethtypes.EthCall{To: &caller, Data: kit.CalcFuncSignature("getCounter()")}
+			success, rpcErr := request(t, version, getter, `{"tracer":"callTracer"}`)
+			require.Empty(t, rpcErr, "%s", rpcErr)
+			require.NotNil(t, success)
+			require.Empty(t, success.Error)
+			require.Equal(t, ethtypes.EthBytes(make([]byte, 32)), success.Output)
+
+			for _, tc := range []struct {
+				options string
+				wantErr string
+			}{
+				{`{"tracer":"callTracer","stateOverrides":{}}`, "unknown field"},
+				{`{"tracer":"callTracer","tracerConfig":{"withLog":true}}`, "withLog is unsupported"},
+				{`{"tracer":"callTracer","timeout":"10s"}`, "timeout must be"},
+				{`{"tracer":"prestateTracer"}`, "requires tracer callTracer"},
+			} {
+				frame, rpcErr := request(t, version, call, tc.options)
+				require.Nil(t, frame)
+				require.Contains(t, string(rpcErr), tc.wantErr)
+			}
+		})
+	}
+}
+
 // TestFEVMSelfDestruct creates a contract that just has a self destruct feature and calls it
 func TestFEVMSelfDestruct(t *testing.T) {
 	ctx, cancel, client := kit.SetupFEVMTest(t)
