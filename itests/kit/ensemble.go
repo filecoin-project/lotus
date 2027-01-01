@@ -457,12 +457,12 @@ func (n *Ensemble) Start() *Ensemble {
 	// Create all inactive full nodes.
 	for i, full := range n.inactive.fullnodes {
 
-		var r repo.Repo
-		if !full.options.fsrepo {
+		r := full.options.fullNodeRepo
+		if r == nil && !full.options.fsrepo {
 			rmem := repo.NewMemory(nil)
 			n.t.Cleanup(rmem.Cleanup)
 			r = rmem
-		} else {
+		} else if r == nil {
 			repoPath := n.t.TempDir()
 			rfs, err := repo.NewFS(repoPath)
 			require.NoError(n.t, err)
