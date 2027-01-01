@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 
@@ -140,6 +141,10 @@ func (s *ServicesImpl) PublishMessage(ctx context.Context,
 
 	gasedMsg, err := s.api.GasEstimateMessageGas(ctx, &prototype.Message, nil, types.EmptyTSK)
 	if err != nil {
+		from := prototype.Message.From
+		if s.isMissingSender(ctx, from, err) {
+			return nil, nil, fmt.Errorf("sender wallet %s has no funds on chain. If this is your wallet, send FIL to it before sending a message", from)
+		}
 		return nil, nil, xerrors.Errorf("estimating gas: %w", err)
 	}
 	prototype.Message = *gasedMsg
@@ -177,6 +182,25 @@ func (s *ServicesImpl) PublishMessage(ctx context.Context,
 	}
 
 	return sm, nil, nil
+}
+
+func (s *ServicesImpl) isMissingSender(ctx context.Context, from address.Address, gasErr error) bool {
+	switch from.Protocol() {
+	case address.BLS, address.SECP256K1:
+	default:
+		return false
+	}
+
+	// go-jsonrpc uses code 1 for unclassified application errors. A separate
+	// lookup can confirm a missing sender without relying on error text.
+	var rpcErr *jsonrpc.JSONRPCError
+	if ctx.Err() != nil || !errors.As(gasErr, &rpcErr) || rpcErr.Code != 1 {
+		return false
+	}
+
+	_, err := s.api.StateLookupID(ctx, from, types.EmptyTSK)
+	var notFound *api.ErrActorNotFound
+	return ctx.Err() == nil && errors.As(err, &notFound)
 }
 
 type SendParams struct {
